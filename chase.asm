@@ -1335,7 +1335,11 @@ pc_look:
 !:  lda paint_t
     cmp #PAINT_FRAMES
     bcc pc_rts
+#if REU
+    jsr mech_stub                   // the REU edition: the mechanic's menu (no REU: new_paint)
+#else
     jsr new_paint
+#endif
     lda #1                          // once: drive out before the next one
     sta paint_lock
     lda #0
@@ -1949,7 +1953,11 @@ impound:
     sta man_yh
     lda #2
     sta man_dir
-!:  lda #0
+!:
+#if REU
+    jsr upg_reset                   // (the police have the car)
+#endif
+    lda #0
     sta have_car
     sta man_anim
     sta spd_l
@@ -1975,6 +1983,18 @@ clean_car:
     lda #1
     sta arrow_mode
 !:  rts
+
+#if REU
+// a new car (or none): no upgrades from the mechanic, the driving as built
+upg_reset:
+    lda #0
+    sta max_lo
+    lda #2
+    sta tc_h1 + 1
+    lda #$80
+    sta tc_l1 + 1
+    jmp upg_r2                      // (the rest in THINK_STUB)
+#endif
 
 // ---------------------------------------------------------------- walking into vehicles
 // Vinnie's walking box at bx/by (man_try_x/y): not 0 (and a = 1) if the city

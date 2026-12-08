@@ -127,3 +127,69 @@
     .eval out.add($ff)
     .return out
 }
+
+// ---------------------------------------------------------------- LZ
+// LZ packer (lz_unpack in boogie.asm, for the REU edition's newspaper): a
+// token below $80: t + 1 literal bytes follow; $80-$fe: a match of (t & $7f)
+// + 3 bytes, its distance back (2 bytes, lo hi) follows; $ff: the end.
+.function lzPack(src) {
+    .var out = List()
+    .var n = src.size()
+    .var heads = Hashtable()
+    .var lit = List()
+    .var i = 0
+    .while (i < n) {
+        .var best = 0
+        .var bestd = 0
+        .if (i + 2 < n) {
+            .var key = src.get(i) * 65536 + src.get(i + 1) * 256 + src.get(i + 2)
+            .if (heads.containsKey(key)) {
+                .var cands = heads.get(key)
+                .var c = cands.size() - 1
+                .var tries = 0
+                .while (c >= 0 && tries < 24) {
+                    .var p = cands.get(c)
+                    .var l = 3
+                    .while (i + l < n && l < 129 && src.get(p + l) == src.get(i + l)) .eval l = l + 1
+                    .if (l > best) {
+                        .eval best = l
+                        .eval bestd = i - p
+                    }
+                    .eval c = c - 1
+                    .eval tries = tries + 1
+                }
+            }
+        }
+        .var step = 1
+        .if (best >= 4) .eval step = best
+        .if (best >= 4) {
+            .if (lit.size() > 0) {
+                .eval out.add(lit.size() - 1)
+                .for (var k = 0; k < lit.size(); k++) .eval out.add(lit.get(k))
+                .eval lit = List()
+            }
+            .eval out.add($80 + best - 3, <bestd, >bestd)
+        } else {
+            .eval lit.add(src.get(i))
+            .if (lit.size() == 128) {
+                .eval out.add(127)
+                .for (var k = 0; k < 128; k++) .eval out.add(lit.get(k))
+                .eval lit = List()
+            }
+        }
+        .for (var s = 0; s < step; s++) {
+            .if (i + s + 2 < n) {
+                .var k2 = src.get(i + s) * 65536 + src.get(i + s + 1) * 256 + src.get(i + s + 2)
+                .if (!heads.containsKey(k2)) .eval heads.put(k2, List())
+                .eval heads.get(k2).add(i + s)
+            }
+        }
+        .eval i = i + step
+    }
+    .if (lit.size() > 0) {
+        .eval out.add(lit.size() - 1)
+        .for (var k = 0; k < lit.size(); k++) .eval out.add(lit.get(k))
+    }
+    .eval out.add($ff)
+    .return out
+}
