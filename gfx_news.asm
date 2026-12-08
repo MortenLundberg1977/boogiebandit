@@ -74,9 +74,8 @@
 // EXTRA! in red, top left
 .eval ntext(5, 37, 1, 1, "EXTRA!", 3)
 .for (var cy = 4; cy <= 5; cy++) .for (var cx = 1; cx <= 8; cx++) .eval newsRed.put("" + (cy * 40 + cx), true)
-// the headline
-.eval ntextC(46, 3, 3, "BUSTED!", 2)
-.eval ntextC(72, 1, 1, "COPS NAB THE BOOGIE BANDIT", 2)
+// (the headline, the line under it, the photo's caption and the column's
+// heading come from one of the versions below, drawn by the newspaper code)
 .eval nrect(4, 81, 152, 1, 1)
 // the photo: a police lineup, Vinnie with his hands up next to an newsCop
 .const PX = 6
@@ -98,12 +97,47 @@
     "..c....c..", ".kk....kk.", ".kk....kk.")
 .eval nart(PX + 4, PY + 24, 3, newsVinnie)
 .eval nart(PX + 44, PY + 30, 3, newsCop)
-.eval ntext(PX + 1, PY + 82, 1, 1, "VINNIE IN CUFFS", 2)
 // the columns
 .eval ncolumn(90, 86, 66, 8)
-.eval ntext(90, 120, 1, 1, "LOOT GONE", 2)
 .eval ncolumn(90, 130, 66, 15)
 .eval ncolumn(6, 176, 78, 5)
+
+// The versions of the front page (the REU edition picks one at random):
+// headline (3 x 3 pixels, up to 10 letters), the line under it (up to 30),
+// the photo's caption (up to 15), the column's heading (up to 13). Only the
+// letters of the game's font (screens.asm: A-Z 0-9 ! - . $ ").
+.var newsVersions = List().add(
+    List().add("BUSTED!", "COPS NAB THE BOOGIE BANDIT", "VINNIE IN CUFFS", "LOOT GONE"),
+    List().add("GOTCHA!", "BOOGIE BANDIT BEHIND BARS", "NO MORE BOOGIE", "BANKS RELAX"),
+    List().add("NABBED!", "DISCO THIEF CAUGHT IN THE ACT", "SAY CHEESE", "COPS DANCE"),
+    List().add("CAUGHT!", "THE MUSIC STOPS FOR VINNIE", "THE LAST DANCE", "CASH RETURNED"),
+    List().add("JAILED!", "BANDIT BOOGIES INTO THE CAN", "LINEUP NO. 4", "CITY CHEERS"),
+    List().add("THE END!", "NIGHT FEVER OVER FOR VINNIE", "DOING TIME", "MOM SHOCKED"))
+.const NEWS_NV = newsVersions.size()
+// one text for the newspaper code: x, y, width and height of a font pixel,
+// the colour (a byte of 4 pixels), the glyphs, $fe
+.function nvText(out, x, y, s, t, str) {
+    .if (x + (str.size() * 5 - 1) * s > 156) .error "newspaper text too long: " + str
+    .eval out.add(x, y, s, t, $aa)
+    .for (var i = 0; i < str.size(); i++) .eval out.add(glyphOf(str.charAt(i)))
+    .eval out.add($fe)
+    .return 0
+}
+.function nvCentre(w, s, str) {
+    .return floor((w - (str.size() * 5 - 1) * s) / 2)
+}
+.var newsVerData = List()                   // all versions, each ends with $ff
+.for (var v = 0; v < NEWS_NV; v++) {
+    .var t = newsVersions.get(v)
+    .eval nvText(newsVerData, nvCentre(160, 3, t.get(0)), 46, 3, 3, t.get(0))
+    .eval nvText(newsVerData, nvCentre(160, 1, t.get(1)), 72, 1, 1, t.get(1))
+    .if (t.get(2).size() > 15) .error "caption too long: " + t.get(2)
+    .eval nvText(newsVerData, PX + 1 + nvCentre(76, 1, t.get(2)), PY + 82, 1, 1, t.get(2))
+    .if (t.get(3).size() > 13) .error "heading too long: " + t.get(3)
+    .eval nvText(newsVerData, 90, 120, 1, 1, t.get(3))
+    .eval newsVerData.add($ff)
+}
+.eval newsVerData.lock()
 
 // to a bitmap: 4 pixels a byte, cells of 8 rows
 .var newsBitmap = List()

@@ -111,11 +111,14 @@
     "GRAB IT AND", "BOOGIE!")
 .const TH_SETS = 4
 .errorif thTexts.size() != TH_SETS * 6, "4 sets of 3 thoughts of 2 lines"
+// text 0 (before them): the REU edition's choice at a robbery's start (ts_main)
+.var thAll = List().add("PEW PEW!", "WITS AND CHARM")
+.for (var t = 0; t < thTexts.size(); t++) .eval thAll.add(thTexts.get(t))
 
 // the letters used, in order of first use
 .var thLetters = ""
-.for (var t = 0; t < thTexts.size(); t++) {
-    .var s = thTexts.get(t)
+.for (var t = 0; t < thAll.size(); t++) {
+    .var s = thAll.get(t)
     .errorif s.size() > 14, "a thought line is too long: " + s
     .for (var i = 0; i < s.size(); i++) {
         .var c = s.charAt(i)
@@ -150,9 +153,9 @@
     .for (var g = 0; g < thLetters.size(); g++) .if (thLetters.charAt(g) == c) .return thCloud.size() + g
     .return TH_SP
 }
-.var thinkTxt = List()                          // 12 thoughts of 28 glyph numbers (+ 4: 32 apart)
-.for (var t = 0; t < thTexts.size(); t++) {
-    .var s = thTexts.get(t)
+.var thinkTxt = List()                          // the choice, 12 thoughts: 28 glyph numbers (+ 4: 32 apart)
+.for (var t = 0; t < thAll.size(); t++) {
+    .var s = thAll.get(t)
     .var pad = floor((14 - s.size()) / 2)
     .for (var i = 0; i < 14; i++) {
         .var j = i - pad

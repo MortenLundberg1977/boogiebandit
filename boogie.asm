@@ -32,10 +32,9 @@
 .const CHARSET = $d000
 #if REU
 .const NEWS_OV = $c400              // the REU edition: the newspaper code runs in screen B
-.const R_NEWS_OV = 0                // REU addresses: its code, the page
-.const R_SCREEN = $0400
-.const R_COLOUR = R_SCREEN + 1024
-.const R_BADGE = R_COLOUR + 1024   // the title's REU badge: 40 bitmap bytes, 5 screen, 5 colour
+.const R_NEWS_OV = 0                // REU addresses: its code (1K, fetched into screen B),
+.const R_OVLEN = $0400
+.const R_BADGE = R_OVLEN            // the title's REU badge: 40 bitmap bytes, 5 screen, 5 colour
 .const R_TUNE2 = R_BADGE + 50      // the driving tunes' blocks (TUNE_LEN bytes each;
                                     // R_TUNE1 in the gap after the newspaper code,
                                     // R_TUNE0 stashed from the program at start);
@@ -46,10 +45,14 @@
 .const R_SWAP = R_THINK + $300      // what was in its place meanwhile
 .const R_CSAVE = R_SWAP + $300      // the charset while it borrows characters
 .const R_HID = R_CSAVE + $800       // a page of the hidden screen meanwhile
+.const R_PRESS = R_HID + $100       // the PRESS FIRE sprites while the choice runs there
+.const R_TPICK = R_PRESS + 192      // the choice's code (tp_main)
+.const TP_CODE = SPRLO + (53 - 32) * 64   // (SP_PRESS: the choice's code, see ts_main)
 .const THINK_OV = $0400             // the overlay runs over COPSTORE (swapped out meanwhile)
 .const THINK_STUB = $ff40           // its entry, after the bitmap (186 bytes up to the vectors)
 .const REU_TITLE = $0100            // page 1 (under the stack): fetch the REU code,
 .const REU_NEWS = $0103             // run its badge or newspaper part (rts without an REU);
+.const REU_RUN = $0107              // (a = entry, x = REU bank; clc, rts without an REU)
                                     // REU_TUNE (a label in page 1): a new job, a new tune
 #endif
 .const SPRHI = $d800
@@ -1710,16 +1713,18 @@ dd_steer:
     lda t2
     adc t1
     sta t1
-    cmp #2
-    bcc !+
+tc_h1:                              // (tc_h1/l1, grip_imm, acc_imm,
+    cmp #2                          // max_lo: the REU edition's mechanic
+    bcc !+                          // changes them, upg_reset puts them back)
     bne dd_cap
     lda t0
+tc_l1:
     cmp #$80
     bcc !+
 dd_cap:
-    lda #2
+    lda tc_h1 + 1
     sta t1
-    lda #$80
+    lda tc_l1 + 1
     sta t0
 !:  lda spd_h                       // steering is reversed when backing up
     bpl !+
@@ -1783,22 +1788,27 @@ dd_throttle:
 dd_acc:
     lda spd_l
     clc
+acc_imm:
     adc #ACCEL
     sta spd_l
     lda spd_h
     adc #0
     sta spd_h
     ldy is_bus                      // (a bus does 2 pixels a frame)
-    cmp max_spd,y
+    lda spd_l
+    cmp max_lo,y
+    lda spd_h
+    sbc max_spd,y
     bcs !+
     jmp dd_drift
 !:
     lda max_spd,y
     sta spd_h
-    lda #<MAXSPD
+    lda max_lo,y
     sta spd_l
     jmp dd_drift
 max_spd:    .byte >MAXSPD, >BUS_MAX
+max_lo:     .byte <MAXSPD, <BUS_MAX
 dd_noup:
     lda #0
     sta burn
@@ -1891,6 +1901,7 @@ dd_drift:
     lda t1
     cmp #2
     bcc !+
+grip_imm:
     ldx #3
 !:  stx t2                          // grip
     lda hdg
@@ -2359,8 +2370,11 @@ mw_put:
     rts
 
 // the city as built (a new game): the grid back from GRID_ORIG, no
-// private copies
+// private copies (and in the REU edition a car with no upgrades)
 grid_reset:
+#if REU
+    jsr upg_reset
+#endif
     ldx #GW * GH
 !:  lda GRID_ORIG - 1,x
     sta GRID - 1,x
@@ -2926,6 +2940,9 @@ ts_take:
     sta burn
     sta paint_t
     jsr clean_car                   // not the getaway car
+#if REU
+    jsr upg_reset                   // (a new car: no upgrades)
+#endif
     lda #1
     sta have_car
     lda #ST_DRIVE
@@ -5289,9 +5306,9 @@ news_ov_src:
 news_ov:
     jmp nv_main                     // + 0: the newspaper
 nv_badge:                           // + 3: the title's REU badge
-    lda #3 * 7 - 1
+    lda #1 * 7 - 1
     sta nv_stop
-    ldy #6 * 7 - 1
+    ldy #4 * 7 - 1
     jmp nv_get
 nv_main:
     lda #0
@@ -5300,10 +5317,19 @@ nv_main:
     jsr sound_off
     lda #$0b
     sta $d011
-    lda #$ff                        // bitmap, screen, colour RAM from the REU
+    lda #$ff                        // the bitmap from the REU,
     sta nv_stop
-    ldy #3 * 7 - 1
+    ldy #1 * 7 - 1
     jsr nv_get
+    jsr nv_paper                    // one of the versions' texts
+    ldx #<nv_scr                    // screen and colour RAM unpacked
+    ldy #>nv_scr
+    lda #>SCR_A
+    jsr nv_unp
+    ldx #<nv_col
+    ldy #>nv_col
+    lda #$d8
+    jsr nv_unp
     jsr bm_show
     lda #1                          // white paper, a grey edge
     sta $d021
@@ -5319,6 +5345,14 @@ nv_main:
     sta key_map                     // (SPACE must not open the city map too)
     sta $d020
     jmp sm_exit                     // back to the streets (as from the city map)
+// unpack y/x to page a
+nv_unp:
+    stx zsrc
+    sty zsrc + 1
+    sta zdst + 1
+    lda #0
+    sta zdst
+    jmp unpack
 // REU -> C64: the blocks of nv_dma from index y down to nv_stop + 1 (with
 // interrupts off: the IRQ's REU_TUNE uses the REU too)
 nv_get:
@@ -5337,14 +5371,171 @@ nv_get1:
     bne nv_get1
     plp
     rts
+// draw a version of the front page (gfx_news.asm: newsVerData) over the
+// bitmap, at random: texts of x, y, the font pixel's width and height, the
+// colour byte, glyphs, $fe; $ff after the last
+nv_paper:
+    lda $d012
+    eor vbl
+!:  cmp #NEWS_NV
+    bcc !+
+    sbc #NEWS_NV
+    bcs !-
+!:  tax
+    lda #<nv_ver
+    sta zsrc
+    lda #>nv_ver
+    sta zsrc + 1
+    txa
+    beq nv_rec
+np_find:                            // past x versions
+    ldy #0
+    lda (zsrc),y
+    pha
+    lda #1
+    jsr nv_skip
+    pla
+    cmp #$ff
+    bne np_find
+    dex
+    bne np_find
+nv_rec:
+    ldy #4
+!:  lda (zsrc),y
+    sta nv_x,y
+    dey
+    bpl !-
+    cmp #$ff                        // (a: x)
+    beq np_rts
+    lda #5
+    jsr nv_skip
+nv_chr:
+    ldy #0
+    lda (zsrc),y
+    pha
+    lda #1
+    jsr nv_skip
+    pla
+    cmp #$fe
+    beq nv_rec
+    tax
+    lda fnt_lo,x
+    sta zp0
+    lda fnt_hi,x
+    sta zp0 + 1
+    lda nv_y
+    sta nv_py
+    ldy #0
+nv_row:
+    sty nv_gy
+    lda (zp0),y
+    asl
+    asl
+    asl
+    asl
+    sta nv_bits
+    lda nv_x
+    sta nv_px
+np_col:
+    asl nv_bits
+    bcc !+
+    jsr nv_rect
+!:  lda nv_px
+    clc
+    adc np_s
+    sta nv_px
+    lda nv_bits
+    bne np_col
+    lda nv_py
+    clc
+    adc nv_t
+    sta nv_py
+    ldy nv_gy
+    iny
+    cpy #7
+    bne nv_row
+    lda np_s                        // the next letter: 5 font pixels on
+    asl
+    asl
+    adc np_s
+    adc nv_x
+    sta nv_x
+    jmp nv_chr
+nv_skip:                            // zsrc + a
+    clc
+    adc zsrc
+    sta zsrc
+    bcc np_rts
+    inc zsrc + 1
+np_rts:
+    rts
+// a font pixel: np_s x nv_t pixels at nv_px, nv_py
+nv_rect:
+    lda nv_py
+    sta nv_ry
+    lda nv_t
+    sta nv_rj
+nv_rr:
+    lda nv_px
+    sta nv_rx
+    lda np_s
+    sta nv_ri
+!:  jsr nv_plot
+    inc nv_rx
+    dec nv_ri
+    bne !-
+    inc nv_ry
+    dec nv_rj
+    bne nv_rr
+    rts
+// pixel nv_rx (0-159), nv_ry (0-199) := nv_c
+nv_plot:
+    lda nv_ry
+    lsr
+    lsr
+    lsr
+    tay
+    lda nv_rx
+    and #$fc
+    asl
+    sta zp1
+    lda #0
+    rol
+    sta zp1 + 1
+    lda zp1
+    clc
+    adc bmrow_lo,y
+    sta zp1
+    lda zp1 + 1
+    adc bmrow_hi,y
+    sta zp1 + 1
+    lda nv_ry
+    and #7
+    tay
+    lda nv_rx
+    and #3
+    tax
+    lda px_mask,x
+    and nv_c
+    ora (zp1),y
+    sta (zp1),y
+    rts
+nv_x:   .byte 0                     // the text (as in its record)
+nv_y:   .byte 0
+np_s:   .byte 0
+nv_t:   .byte 0
+nv_c:   .byte 0
+nv_px:  .byte 0                     // the font pixel
+nv_py:  .byte 0
+nv_gy:  .byte 0
+nv_bits: .byte 0
+nv_rx:  .byte 0                     // the screen pixel
+nv_ry:  .byte 0
+nv_ri:  .byte 0
+nv_rj:  .byte 0
+nv_ver: .fill newsVerData.size(), newsVerData.get(i)
 nv_stop: .byte 0
-nv_dma: .word $d800, R_COLOUR       // (the last block is taken first)
-        .byte 0
-        .word 1000
-        .word SCR_A, R_SCREEN
-        .byte 0
-        .word 1000
-        .word $e000, R_BITMAP
+nv_dma: .word $e000, R_BITMAP       // (the last block is taken first)
         .byte 0
         .word 8000
         .word $d800 + 1, R_BADGE + 45   // the badge (row 0, columns 1-5)
@@ -5356,16 +5547,14 @@ nv_dma: .word $d800, R_COLOUR       // (the last block is taken first)
         .word $e000 + 1 * 8, R_BADGE
         .byte 0
         .word 40
+.var nvScr = rlePack(newsScreen)
+.var nvCol = rlePack(newsColour)
+nv_scr: .fill nvScr.size(), nvScr.get(i)
+nv_col: .fill nvCol.size(), nvCol.get(i)
 news_ov_end:
 }
-// "Hot Asphalt" in the gap up to the page
-tune1_rec:
-.fill TUNE_LEN, tuneB1.get(i)
-.const R_TUNE1 = tune1_rec - extras
-.errorif * > extras + R_SCREEN, "the newspaper code and the first tune are too long"
-* = extras + R_SCREEN "REU extras: the newspaper"
-.fill 1024, newsScreen.get(i)
-.fill 1024, newsColour.get(i)
+.errorif * > extras + R_OVLEN, "the newspaper code is too long"
+* = extras + R_OVLEN "REU extras: the badge"
 // the badge: "REU" in yellow on black, one row of 5 cells (01 black, 10 yellow)
 .var badgeBits = List()
 .for (var c = 0; c < 5; c++) .for (var r = 0; r < 8; r++) {
@@ -5391,11 +5580,17 @@ th_gly_rec:
 th_txt_rec:
 .fill thinkTxt.size(), thinkTxt.get(i)
 .const R_TTXT = th_txt_rec - extras
+// "Hot Asphalt"
+tune1_rec:
+.fill TUNE_LEN, tuneB1.get(i)
+.const R_TUNE1 = tune1_rec - extras
 extras_end:
 .errorif extras_end - extras > R_BITMAP, "the REU extras run into the bitmap's place"
 // the newspaper's bitmap, packed (reu_init unpacks it to $e000 and stashes it)
-.var newsPacked = rlePack(newsBitmap)
-news_rle:   .fill newsPacked.size(), newsPacked.get(i)
+// (LZ: about 2.8K instead of 5K with rlePack)
+.var newsPacked = lzPack(newsBitmap)
+news_lz:    .fill newsPacked.size(), newsPacked.get(i)
+#import "talk.asm"
 
 // ---------------------------------------------------------------- thinking
 // In a card shop the first three comic bubbles are Vinnie's thoughts (a
@@ -5435,18 +5630,38 @@ th_think:
     jsr th_clear                    // the last thought goes
     jmp th_go
 th_first:
+    jsr th_start
+    bcc th_go
+th_none:
+    clc                             // too few free characters: no thinking
+    bcc th_save
+// the REU edition's choice at a robbery's start (ts_main): the cloud with
+// text 0 (PEW PEW! / WITS AND CHARM); carry clear: no room for it
+th_pick:
+    jsr th_start
+    bcs th_none
+    lda th_set
+    pha
+    lda #0
+    sta th_set
+    jsr th_draw
+    pla
+    sta th_set
+    sec
+    bcs th_save
+// borrow the characters (carry set: too few free ones, th_on = 2), else
+// th_on = 1 and one of the sets of thoughts
+th_start:
     jsr clear_bubble
     jsr th_borrow
-    bcc !+
-    lda #2                          // too few free characters: no thinking
-    sta th_on
-    clc
-    bcc th_save
-!:  lda #1
-    sta th_on
-    lda vbl                         // one of the sets of thoughts
+    lda #2
+    bcs !+
+    lda vbl
     and #TH_SETS - 1
     sta th_set
+    lda #1
+!:  sta th_on
+    rts
 th_go:
     jsr rng_next                    // (as new_bubble)
     inc bub_n
@@ -5529,16 +5744,10 @@ tb_next:
 // a = REU command: the hidden screen's first page <-> R_HID (zp0 points at it)
 tb_hid:
     pha
+    ldy #20
+    jsr th_regset
     lda #0
     sta zp0
-    sta th_regs
-    sta th_regs + 2
-    sta th_regs + 4
-    sta th_regs + 5
-    lda #1
-    sta th_regs + 6
-    lda #>R_HID
-    sta th_regs + 3
     lda front_hi
     eor #>(SCR_A ^ SCR_B)
     sta th_regs + 1
@@ -5597,19 +5806,10 @@ tc_loop:
 
 // a = REU command: the whole charset <-> R_CSAVE
 th_cset:
-    ldx #<CHARSET
-    stx th_regs
-    ldx #>CHARSET
-    stx th_regs + 1
-    ldx #<R_CSAVE
-    stx th_regs + 2
-    ldx #>R_CSAVE
-    stx th_regs + 3
-    ldx #0
-    stx th_regs + 4
-    stx th_regs + 5
-    ldx #8
-    stx th_regs + 6
+    pha
+    ldy #27
+    jsr th_regset
+    pla
     jmp th_dma
 // th_regs = the 7 bytes of th_tabs up to y
 th_regset:
@@ -5692,7 +5892,7 @@ th_draw:
     lda th_set
     asl
     adc th_set
-    adc bub_n                       // (1-12: the table starts 32 bytes early)
+    adc bub_n                       // (0 the choice, 1-12 the thoughts)
     ldx #0
     stx th_n
     asl
@@ -5795,9 +5995,15 @@ th_line:
 th_tabs:    .word THINK_OV, R_THINK     // + 6: the RAM image
             .byte 0
             .word $300
-            .word TH_TXT, R_TTXT - 32   // + 13: a text
+            .word TH_TXT, R_TTXT        // + 13: a text (0: the choice)
             .byte 0
             .word 28
+            .word 0, R_HID              // + 20: a page of the hidden screen
+            .byte 0
+            .word $100
+            .word CHARSET, R_CSAVE      // + 27: the charset
+            .byte 0
+            .word $800
 th_regs:    .fill 7, 0
 th_on:      .byte 0                 // 1 thinking, 2 not this robbery (no room)
 th_set:     .byte 0
@@ -5808,31 +6014,78 @@ th_n:       .byte 0
 th_ov_end:
 .errorif th_ov_end > THINK_OV + $300, "the thinking overlay is too long: " + toHexString(th_ov_end)
 }
-// THINK_STUB (copied after the bitmap by reu_init): in a card shop, for the
-// first 4 bubbles, swap the overlay in, run it, swap it out. Carry set: it
-// showed a thought (do_rob skips new_bubble).
+// THINK_STUB (copied after the bitmap by reu_init; ts_main is clc, rts
+// without an REU): at a robbery's first bubble the choice, a thought cloud
+// over the door (th_pick) with PEW PEW! and WITS AND CHARM, picked with up,
+// down and fire (the game stands still meanwhile): wits and charm runs the
+// talk overlay (carry set: it did the job, do_rob skips new_bubble); in a
+// card shop, for the first 4 bubbles, swap the thinking overlay in, run it,
+// swap it out (carry set: it showed a thought; after Pew Pew the first
+// thought replaces the choice's cloud). Also the mechanic's entry and the
+// car's upgrades (there without an REU too).
 ts_src:
 .pseudopc THINK_STUB {
 ts_main:
+    lda bub_n
+    bne ts_think
+    ldy #31
+    jsr ts_dma                      // the PRESS FIRE sprites away,
+    ldy #39
+    jsr ts_dma                      // the choice's code in their place
+    jsr tp_main
+    php
+    ldy #47
+    jsr ts_dma                      // the sprites back
+    plp
+    rts
+ts_think:
     lda target
     cmp #16
     bcc ts_no
     lda bub_n
     cmp #4
     bcs ts_no
+    lda #<th_ov
+// swap COPSTORE out and the thinking overlay in, call its entry a (in its
+// first page), swap back (the carry from it)
+ts_call:
+    sta ts_jsr + 1
     ldy #15                         // COPSTORE away
     jsr ts_dma
     ldy #7                          // the overlay in
     jsr ts_dma
+ts_jsr:
     jsr th_ov
     php
     ldy #23                         // COPSTORE back
     jsr ts_dma
     plp
+ts_rts:
     rts
 ts_no:
     clc
     rts
+// MECH_STUB: in a paint booth, the mechanic's menu (carry clear: no REU,
+// paint as usual)
+mech_stub:
+    lda #OV_MECH
+    jsr ts_ov
+    bcs !+
+    jmp new_paint
+!:  rts
+// run part a of the mechanic/talk overlay (REU bank 1, fetched into screen
+// B); carry set if it set ts_res (without an REU REU_RUN is clc, rts)
+ts_ov:
+    ldx #0
+    stx ts_res
+    inx
+    jsr REU_RUN
+    lda ts_res
+    lsr
+    rts
+ts_res:     .byte 0                 // 1: the overlay did the job
+upg_eng:    .byte 0                 // the car's upgrades: 0-3 each
+upg_tire:   .byte 0
 // REU DMA: the 7 registers ts_tab[y-7..y-1], command ts_tab[y]
 ts_dma:
     php
@@ -5862,9 +6115,105 @@ ts_tab:     .word THINK_OV, R_THINK
             .byte 0
             .word $300
             .byte $91
+            .word TP_CODE, R_PRESS      // y = 31: the sprites away
+            .byte 0
+            .word 192
+            .byte $90
+            .word TP_CODE, R_TPICK      // y = 39: the choice in
+            .byte 0
+            .word tp_end - tp_main
+            .byte $91
+            .word TP_CODE, R_PRESS      // y = 47: the sprites back
+            .byte 0
+            .word 192
+            .byte $91
+// the second half of upg_reset (chase.asm: no room in the program)
+upg_r2:
+    lda #3
+    sta grip_imm + 1
+    lda #ACCEL
+    sta acc_imm + 1
+    lda #0
+    sta upg_eng
+    sta upg_tire
+    rts
 ts_end:
 }
 .errorif ts_end > $fffa, "THINK_STUB runs into the vectors"
+// the choice (ts_main fetches it over the PRESS FIRE sprites, 53-55, only
+// shown on the title pages, and puts them back after it): carry set if the
+// talk did the job
+tp_src:
+.pseudopc TP_CODE {
+tp_main:
+    lda #<th_pick                   // the choice: a cloud over the door
+    jsr ts_call
+    bcc tp_think                    // (no room for it: Pew Pew)
+    ldx #1
+tp_draw:                            // the chosen line on a yellow bar
+    stx tp_sel
+    ldx #1
+tp_row:
+    txa
+    clc
+    adc bub_y
+    tay
+    lda srow_lo,y
+    sec                             // (+ 1: inside the cloud's edge)
+    adc bub_x
+    sta zp1
+    lda srow_hi,y
+    adc #>$d800
+    sta zp1 + 1
+    lda #$08 | 7
+    cpx tp_sel
+    beq !+
+    lda #$08 | 1
+!:  ldy #13
+!:  sta (zp1),y
+    dey
+    bpl !-
+    inx
+    cpx #3
+    bne tp_row
+tp_wait:                            // up, down, fire
+    jsr wait_frame
+    jsr read_input
+    lda joy_new
+    ldx #1
+    lsr
+    bcs tp_draw
+    inx
+    lsr
+    bcs tp_draw
+    and #$04
+    beq tp_wait
+    lda tp_sel
+    cmp #2
+    bcs tp_out                      // wits and charm: the cloud goes
+    lda target
+    cmp #16
+    bcs tp_think                    // Pew Pew in a card shop: the thoughts follow
+tp_out:
+    lda #3                          // (as after the 3rd thought: the cloud and
+    sta bub_n                       // the borrowed characters go)
+    lda #<th_ov
+    jsr ts_call
+    lda #0
+    sta bub_n
+    lda tp_sel
+    cmp #2
+    bcc !+                          // Pew Pew in a bank: the bubbles as always
+    lda #OV_TALK
+    jmp ts_ov
+!:  rts
+tp_think:
+    jmp ts_think
+tp_sel:     .byte 0                 // 1 Pew Pew, 2 wits and charm
+tp_end:
+}
+.errorif tp_end > TP_CODE + 192, "the choice is too long for the sprites 53-55"
+.print "THINK_STUB: $" + toHexString(THINK_STUB) + "-$" + toHexString(ts_end - 1)
 // page 1 (copied there by reu_init): fetch the REU code into screen B and
 // run its badge (REU_TITLE) or newspaper (REU_NEWS) part; and REU_TUNE
 p1_src:
@@ -5874,6 +6223,9 @@ p1_title:
     .byte $2c                       // (bit: skips the next lda)
 p1_news:
     lda #<NEWS_OV
+    ldx #0
+p1_run:                             // REU_RUN: a = the entry (low byte), x = REU bank
+    stx p1_dma + 4
     sta p1_jmp + 1
     php                             // (REU_TUNE in the IRQ uses the REU too)
     sei
@@ -5924,7 +6276,7 @@ REU_TUNE:
 !:  rts
 p1_dma:     .word NEWS_OV, R_NEWS_OV
             .byte 0
-            .word R_SCREEN
+            .word R_OVLEN
 p1_tdma:    .word TUNE_BLK, 0
             .byte 0
             .word TUNE_LEN
@@ -5935,12 +6287,18 @@ p1_cur:     .byte 0                 // the tune in the block
 p1_end:
 }
 .errorif p1_news != REU_NEWS, "REU_NEWS must be p1_news"
+.errorif p1_run != REU_RUN, "REU_RUN must be p1_run"
 .errorif p1_end - p1_title > 128, "the page 1 code is too long"
 .errorif p1_end > DISK_CODE, "the page 1 code runs into DISK_CODE"
 .print "Page 1 code: $0100-$" + toHexString(p1_end - 1)
 // run once at start (before anything is unpacked over this): is there an
 // REU? then the extras go into it
 reu_init:
+    ldx #ts_end - ts_main           // the stub at THINK_STUB (with or without)
+!:  lda ts_src - 1,x
+    sta THINK_STUB - 1,x
+    dex
+    bne !-
     lda #$a5                        // a byte there and back
     sta reu_tb
     lda #0
@@ -5964,16 +6322,16 @@ reu_init:
     lda reu_tb
     cmp #$a5
     bne ri_none
-    lda #<news_rle                  // the newspaper's bitmap, unpacked
+    lda #<news_lz                   // the newspaper's bitmap, unpacked
     sta zsrc
-    lda #>news_rle
+    lda #>news_lz
     sta zsrc + 1
     lda #<BITMAP
     sta zdst
     lda #>BITMAP
     sta zdst + 1
-    jsr unpack
-    ldy #27                         // the extras, the tune, the bitmap, the thinking
+    jsr lz_unpack
+    ldy #48                         // the choice, the mechanic/talk, the extras, the tune, the bitmap, the thinking
 !:  ldx #6
 !:  lda ri_all,y
     sta $df02,x
@@ -5989,26 +6347,85 @@ reu_init:
     sta REU_TITLE,x
     dex
     bpl !-
-    ldx #ts_end - ts_main - 1      // the thinking's entry
-!:  lda ts_src,x
-    sta THINK_STUB,x
-    dex
-    bpl !-
     rts
 ri_none:
     lda #$60                        // no REU: no badge, no newspaper, one tune,
-    sta REU_TITLE                   // no thinking
+    sta REU_TITLE                   // no thinking, no talk, no mechanic
     sta REU_NEWS
     sta REU_TUNE
     sta THINK_STUB + 1
-    lda #$18                        // (clc: new_bubble as usual)
+    sta REU_RUN + 1
+    lda #$18                        // (clc: new_bubble, new_paint as usual)
     sta THINK_STUB
+    sta REU_RUN
+    rts
+// LZ depacker (lzPack in gfx_lib.asm): zsrc -> zdst
+lz_unpack:
+    ldy #0
+lz_tok:
+    jsr lz_get
+    cmp #$ff
+    beq lz_rts
+    cmp #$80
+    bcs lz_match
+    tax                             // literals
+    inx
+!:  jsr lz_get
+    jsr lz_put
+    dex
+    bne !-
+    beq lz_tok
+lz_match:
+    and #$7f                        // (carry set: + 3)
+    adc #2
+    tax
+    jsr lz_get
+    sta t0
+    jsr lz_get
+    sta t1
+    lda zdst
+    sec
+    sbc t0
+    sta zp0
+    lda zdst + 1
+    sbc t1
+    sta zp0 + 1
+lz_copy:
+    lda (zp0),y
+    inc zp0
+    bne !+
+    inc zp0 + 1
+!:  jsr lz_put
+    dex
+    bne lz_copy
+    beq lz_tok
+lz_get:
+    lda (zsrc),y
+    inc zsrc
+    bne !+
+    inc zsrc + 1
+!:  rts
+lz_put:
+    sta (zdst),y
+    inc zdst
+    bne lz_rts
+    inc zdst + 1
+lz_rts:
     rts
 reu_tb:     .byte 0
 ri_test:    .word reu_tb, $fff0
             .byte 0
             .word 1
-ri_all:     .word th_ov_src, R_THINK    // (the last block is stashed first)
+ri_all:     .word tp_src, R_TPICK       // (the last block is stashed first)
+            .byte 0
+            .word tp_end - tp_main
+            .word ov2_txt_src, 0
+            .byte R_TXT_BANK
+            .word ov2_txt_end - ov2_txt_src
+            .word ov2_src, R_OV2
+            .byte 1
+            .word ov2_file_end - ov2_src
+            .word th_ov_src, R_THINK
             .byte 0
             .word th_ov_end - th_ov
             .word BITMAP, R_BITMAP
@@ -6021,7 +6438,7 @@ ri_all:     .word th_ov_src, R_THINK    // (the last block is stashed first)
             .byte 0
             .word extras_end - extras
 .errorif R_TUNE0 + TUNE_LEN > R_THINK, "Getaway Groove runs into the thinking overlay"
-.errorif R_HID + $100 > $fff0, "the REU test byte is in the way"
+.errorif R_TPICK + 192 > $fff0, "the REU test byte is in the way"
 .errorif * > $d000, "the REU extras must end below $d000: " + toHexString(*)
 .print "REU extras: $a000-$" + toHexString(*)
 #endif

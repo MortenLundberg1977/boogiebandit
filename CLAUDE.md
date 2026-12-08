@@ -232,8 +232,9 @@ that commit `v<version>` (tools/release.ps1 does it and publishes the release).
 
 Every build makes two programs from the same source: `build\boogie.prg`
 (standard) and `build\boogie-reu.prg` (KickAssembler `-define REU`; code
-inside `#if REU`). Game mechanics must stay identical: the REU edition only
-adds presentation. Both are on the disk image (`boogie`, `boogie reu`); the
+inside `#if REU`). Game mechanics stay identical, except the mechanic and
+Wits and charm (2.15.0, REU only by the owner's choice); otherwise the REU
+edition only adds presentation. Both are on the disk image (`boogie`, `boogie reu`); the
 release has both .prg files. The REU edition's extras are assembled at $a000
 (after the start-up data; a LOAD may fill RAM up to $cfff, never $d000, the
 I/O area): at start (`start`, before anything is unpacked over them)
@@ -248,13 +249,20 @@ for byte the same when REU code changes (compare the files).
 Now in the REU (the load image from $a000 goes to REU 0; the `R_*` consts at
 the top of boogie.asm):
 - 0: the newspaper code (`news_ov`, assembled for `NEWS_OV` = $c400, screen B,
-  free while a bitmap page is shown); the newspaper page: screen and colour
-  RAM at `R_SCREEN`/`R_COLOUR` ($0400/$0800, 1024 each), the bitmap at
-  `R_BITMAP` ($8000; packed in the program as `news_rle`, unpacked to $e000
-  by `reu_init` and stashed from there); `gfx_news.asm` paints it at build time:
-  THE DAILY BOOGIE, BUSTED!, a police lineup photo of Vinnie with his hands
+  free while a bitmap page is shown, 1K = `R_OVLEN`, 28 bytes left in 2.15.0);
+  the newspaper page: the bitmap at `R_BITMAP` ($8000; LZ-packed in the
+  program as `news_lz` by `lzPack` in gfx_lib.asm, unpacked to $e000 by
+  `lz_unpack` in `reu_init` and stashed from there; a match is at most 129
+  long so no token is the $ff end marker), screen and colour RAM RLE-packed
+  inside the code (`nv_scr`/`nv_col`, `nv_unp`); `gfx_news.asm` paints it at
+  build time: THE DAILY BOOGIE, a police lineup photo of Vinnie with his hands
   up next to an officer, columns of grey "text", EXTRA! in red; its own random
-  numbers, so the city stays the same).
+  numbers, so the city stays the same). The headline, the line under it, the
+  photo's caption and the column's heading are left blank: `nv_paper` draws
+  one of `newsVersions` (6, picked by `$d012` eor `vbl`) with the resident
+  4x7 font (`fnt_lo`/`fnt_hi`, `bmrow_lo`/`hi`, `px_mask`), each font pixel
+  s x t bitmap pixels; only the font's letters (A-Z 0-9 ! - . $ "), length
+  limits checked by the build.
 - The title picture gets a yellow-on-black "REU" badge in the top left
   (`show_picture` calls `REU_TITLE`: `nv_badge` fetches 40 bitmap bytes and 5
   screen and colour bytes, `R_BADGE`), only when an REU was found: it shows
@@ -274,15 +282,15 @@ the top of boogie.asm):
   no more bytes than "Getaway Groove" (build errors say so); patterns shared
   with it keep their numbers, and "R" is first in the block, at the same
   address in every tune, since the chase tune's voice 1 plays it. The chase
-  pointers are the same in all blocks. REU: `R_TUNE1` in the gap after the
-  newspaper code, `R_TUNE2` after the badge, `R_TUNE0` stashed from the
+  pointers are the same in all blocks. REU: `R_TUNE1` after the thoughts'
+  texts (it moved out of the newspaper code's 1K in 2.15.0), `R_TUNE2` after the badge, `R_TUNE0` stashed from the
   program by `reu_init`. `music_play` calls `REU_TUNE` (page 1, in the IRQ)
   every frame: when `target` changed (a robbery, TOO SLOW!, a new game; once
   on the title too) it fetches one of the other two tunes at random (`vbl`
   bit 0, not the game's `rng`: `p1_cur` + 1 or + 2) over the block and
   restarts song 0, unless the chase tune plays (it then starts after the
   chase). Since the IRQ uses the REU, the other REU code does its DMA with
-  `sei` (`p1_news`, `nv_get`). Page 1 code: $0100-$0174 (the stack was
+  `sei` (`p1_news`, `nv_get`). Page 1 code: $0100-$0179 (the stack was
   measured never to go below $01c0). Test: `p1_last`/`p1_cur` = $0173/$0174,
   `m_note` $30f (3 voices), poke `target` $4c for a new job.
 - Card shop thoughts (2.10.0, `gfx_think.asm`): the first three bubbles of a
@@ -309,6 +317,37 @@ the top of boogie.asm):
   `rng_next` is called once per thought, as `new_bubble` does, so the game's
   random numbers stay the same. The first thought costs about two frames
   (the screen scan); fps drops to 48 for that second.
+- REU banks 1 and 2 (2.15.0; the REU needs 256K or more, a 128K 1700 would
+  mirror bank 2 onto bank 0): `REU_RUN` ($0107, `p1_run`: a = entry low
+  byte, x = bank) fetches `R_OVLEN` bytes from address 0 of bank x into $c400
+  and jumps there (`clc`/`rts` without an REU). Bank 1: `talk.asm` part 1
+  ($c400: `jmp om_main` at + 0 = `OV_MECH`, `jmp ot_main` at + 3 = `OV_TALK`)
+  and part 2 (the talk, run at COPSTORE $0400 after COPSTORE is swapped to
+  `R_SWAP`, `op_xfer`). Bank 2: the texts, an index of 2 bytes a text, each
+  fetched to `OP_BUF` $0200 when printed (`op_dma`). Leave with `jmp op_exit`
+  (COPSTORE back, font pointer 41 restored, `sm_exit`). The bitmap font has
+  ? , ' : as codes 42-45 there (through entry 41).
+- The mechanic (2.15.0): `paint_check` calls `mech_stub` (in `THINK_STUB`):
+  `OV_MECH`, carry set = done, else `new_paint`. Up, down and fire: paint
+  $300, engine $500, tires $500, up to stage 3 each (`upg_eng`/`upg_tire`
+  $ff9b/$ff9c). It patches immediates in `do_drive`: top speed `max_lo`
+  ($00/$40/$80/$c0, 16-bit cap 3.0-3.75), `acc_imm` (6-9), turn cap
+  `tc_h1`/`tc_l1` ($0280-$0340) and `grip_imm` (3/4/4/5). `upg_reset`
+  (chase.asm, REU only) undoes them: `ts_take` (stealing, the bus), `impound`
+  and `grid_reset` (a new game) call it. Driving at stage 3 keeps 50 fps.
+- Pew Pew or Wits and charm (2.15.0): at `bub_n` 0 of a robbery `ts_main`
+  stashes the PRESS FIRE sprites 53-55 (`R_PRESS`) and runs the choice
+  (`tp_main`, `R_TPICK`, fetched to `TP_CODE` = their place): `th_pick` draws
+  the thought cloud with text 0 ("PEW PEW!", "WITS AND CHARM"), up/down moves
+  a yellow colour bar, fire picks. Pew Pew: the robbery as always (in a card
+  shop the thoughts follow). Wits: `OV_TALK`, three rounds of a line from the
+  teller and three answers (the wrong ones are the answers to other lines),
+  26 lines (6 bank only, 14 both, 6 card shop). Two or more right: a quiet
+  job (`end_rob` with `bub_on` 0 and `wanted` kept, `cops_off`,
+  `clean_car`). Otherwise the alarm: `wanted` + 1 before `end_rob` (one more
+  police car), then min(old + 1, 3). Test (REU): `ot_good` $5db, `ot_pos`
+  $5e4; a bank: `poke 4c 00; poke 24 00 03; poke 27 56 01; poke 2a c0 c0`,
+  fire, `poke 1d 01` for 1.2 s; the paint garage: `poke 24 00 04; poke 27 1c 05`.
 - Program space is as tight as in the standard edition (the REU code in the
   program is a few bytes: put new extras into the REU part, fetched into
   screen B or the bitmap area when they are used).
@@ -394,7 +433,7 @@ into characters and de-duplicated.
 
 ## Memory map
 
-- `$0100-$0174` the REU edition's page 1 code (see "REU edition"),
+- `$0100-$0179` the REU edition's page 1 code (see "REU edition"),
   `$0180-$01bf` `DISK_CODE` (both editions: `dk_name`, `read_f1`, `title_f1`,
   `hs_save`, copied there by `k_snap`); the stack stays above $01e0 (measured
   in VICE: chase, map, saving, game over), keep $01c0-$01ff for it.
@@ -408,11 +447,12 @@ into characters and de-duplicated.
 - `$0400-$06ff` the 12 extra police car sprites (copied to `$f800` by
   `gen_shift_ba`, i.e. every time the city comes back from a bitmap screen),
   `$0700-$07ff` the chase tune (both copied there from the start-up data).
-- `$0801-$7fxx` program + data (must stay below $8000; about 70 bytes free since 2.14.0, 14 fewer in the REU edition: check "Program ends" in the build output; about 15 bytes of the `.align 64` padding before `wall_row` are left for small tables or routines, e.g. `last_life`, `abs_speed`; big tables only used once the game runs belong in the tail, see below). After it
+- `$0801-$7fxx` program + data (must stay below $8000; about 55 bytes free since 2.15.0, 18 in the REU edition: check "Program ends" in the build output; about 15 bytes of the `.align 64` padding before `wall_row` are left for small tables or routines, e.g. `last_life`, `abs_speed`; big tables only used once the game runs belong in the tail, see below). After it
   the start-up data: `start_up` (everything `start` does before the map is
   unpacked: it runs in place, the map goes over it afterwards), `k_snap`, the
   packed charset and sprites (unpacked before the map is). It must end below
-  $a000 (about 60 bytes left, 45 in the REU edition).
+  $a000 (about 50 bytes left, 9 in the REU edition; its extras end
+  near $cd69, the limit is $d000).
 - Texts on bitmap pages: `Print(col, row, colour, "TEXT")` is `jsr pr_in`
   followed by the three bytes and the glyphs (6 bytes plus the text).
 - `$8000-$bfff` the city (see "The city"): `BLOCKS` the 23 block designs
@@ -424,7 +464,7 @@ into characters and de-duplicated.
   `$d000` charset and `$d800` sprites 96-127 (car 96-119, arrow 120-127) under the I/O area,
   `$f780` the car's turned-around headings (`CARMIR` 222/223, after the B->A shift, which ends at $f771),
   `$f800` police sprites 224-235,
-  `$fb00` the guard sprites 236-243 and the bus 244-247 (`SP_BUS`, N E S W, to `$fdff`; one packed block `guard_rle` in the tail, unpacked by `gen_shift_ba`), `$fe00` `REVT` and `$ff00` the arrow's turned-around picture (`ARRMIR` 252; both re-made after the bitmap pages, see "How a frame works"), `$ff40-$fff9` the REU edition's `THINK_STUB`,
+  `$fb00` the guard sprites 236-243 and the bus 244-247 (`SP_BUS`, N E S W, to `$fdff`; one packed block `guard_rle` in the tail, unpacked by `gen_shift_ba`), `$fe00` `REVT` and `$ff00` the arrow's turned-around picture (`ARRMIR` 252; both re-made after the bitmap pages, see "How a frame works"), `$ff40-$fff8` the REU edition's `THINK_STUB` (with `upg_eng`/`upg_tire` and `upg_r2`, the second half of `upg_reset`: full),
   `$e000` bitmap for the title pages, game over and the city map (colours in
   screen A).
 - The unrolled screen shift routines are generated at run time: A→B over the
