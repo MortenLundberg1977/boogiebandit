@@ -141,7 +141,14 @@ engine take voices 1 and 2, so voice 3 carries a riff: a bass line jumping
 octaves into a melody, with the drums in between; on foot a lead joins on
 voice 2; patterns that do not fit at MUSSTORE go into the program).
 The title picture says "MADE IN 2026 BY
-MORTEN" on the bottom sidewalk.
+MORTEN" on the bottom sidewalk. It is LZ-packed in the program (2.16.0:
+`intro_bitmap`/`intro_screen`/`intro_color` by `lzPack`, unpacked by
+`lz_unpack` in `show_picture`; about 1.3K less than RLE, a little slower to
+show). The logo shines (2.16.0, both editions): `title_loop` calls `shine`
+every frame, which writes colour RAM of logo rows 1-3 and 5-7 (`shn_lo`):
+the letter colour of each row (`shn_c`: yellow, orange, red) with a white
+diagonal band moving across (`vbl`). gfx_intro.asm forces the letters' colour
+of each logo row into colour RAM (`logoRowCol`), so only colour RAM changes.
 
 Two cabs drive around near the player (slot 4 a yellow cab, slot 3 =
 `BUS_SLOT` the city bus, see below) (new ones appear when they get
@@ -282,8 +289,9 @@ the top of boogie.asm):
   no more bytes than "Getaway Groove" (build errors say so); patterns shared
   with it keep their numbers, and "R" is first in the block, at the same
   address in every tune, since the chase tune's voice 1 plays it. The chase
-  pointers are the same in all blocks. REU: `R_TUNE1` after the thoughts'
-  texts (it moved out of the newspaper code's 1K in 2.15.0), `R_TUNE2` after the badge, `R_TUNE0` stashed from the
+  pointers are the same in all blocks. REU: `R_TUNE2` and `R_TUNE1` right
+  after `extras_end` (2.16.0: LZ-packed with the talk texts in `tx_lz`;
+  `reu_init` unpacks them and stashes them with `ri_tx`), `R_TUNE0` stashed from the
   program by `reu_init`. `music_play` calls `REU_TUNE` (page 1, in the IRQ)
   every frame: when `target` changed (a robbery, TOO SLOW!, a new game; once
   on the title too) it fetches one of the other two tunes at random (`vbl`
@@ -291,7 +299,7 @@ the top of boogie.asm):
   restarts song 0, unless the chase tune plays (it then starts after the
   chase). Since the IRQ uses the REU, the other REU code does its DMA with
   `sei` (`p1_news`, `nv_get`). Page 1 code: $0100-$0179 (the stack was
-  measured never to go below $01c0). Test: `p1_last`/`p1_cur` = $0173/$0174,
+  measured never to go below $01c0). Test: `p1_last`/`p1_cur` = $0178/$0179,
   `m_note` $30f (3 voices), poke `target` $4c for a new job.
 - Card shop thoughts (2.10.0, `gfx_think.asm`): the first three bubbles of a
   card shop robbery (`bub_n` 0-2) are Vinnie's thoughts instead: a white cloud
@@ -320,13 +328,16 @@ the top of boogie.asm):
 - REU banks 1 and 2 (2.15.0; the REU needs 256K or more, a 128K 1700 would
   mirror bank 2 onto bank 0): `REU_RUN` ($0107, `p1_run`: a = entry low
   byte, x = bank) fetches `R_OVLEN` bytes from address 0 of bank x into $c400
-  and jumps there (`clc`/`rts` without an REU). Bank 1: `talk.asm` part 1
-  ($c400: `jmp om_main` at + 0 = `OV_MECH`, `jmp ot_main` at + 3 = `OV_TALK`)
-  and part 2 (the talk, run at COPSTORE $0400 after COPSTORE is swapped to
-  `R_SWAP`, `op_xfer`). Bank 2: the texts, an index of 2 bytes a text, each
-  fetched to `OP_BUF` $0200 when printed (`op_dma`). Leave with `jmp op_exit`
-  (COPSTORE back, font pointer 41 restored, `sm_exit`). The bitmap font has
-  ? , ' : as codes 42-45 there (through entry 41).
+  and jumps there (`clc`/`rts` without an REU). Bank 1: `talk.asm`'s
+  mechanic page ($c400: `jmp om_main` at + 0 = `OV_MECH`; leave with `jmp
+  op_exit`: font pointer 41 restored, `sm_exit`; the bitmap font has ? , ' :
+  as codes 42-45 there), then the talk box's code image (`R_TK`) and glyphs
+  (`R_KGLY`). Bank 2: the texts, an index of 2 bytes a text (the talk's `K_*`
+  first, the mechanic's `M_*` after them at `OP_IDX`), each fetched to
+  `OP_BUF` $0200 when printed (`op_dma`); LZ-packed in the extras (`tx_lz`,
+  with the two tunes), unpacked by `reu_init` over the bitmap's place and
+  stashed. `tkEnc` word-wraps each text (36 columns, answers 34, at most 2
+  lines: the build says so).
 - The mechanic (2.15.0): `paint_check` calls `mech_stub` (in `THINK_STUB`):
   `OV_MECH`, carry set = done, else `new_paint`. Up, down and fire: paint
   $300, engine $500, tires $500, up to stage 3 each (`upg_eng`/`upg_tire`
@@ -340,14 +351,34 @@ the top of boogie.asm):
   (`tp_main`, `R_TPICK`, fetched to `TP_CODE` = their place): `th_pick` draws
   the thought cloud with text 0 ("PEW PEW!", "WITS AND CHARM"), up/down moves
   a yellow colour bar, fire picks. Pew Pew: the robbery as always (in a card
-  shop the thoughts follow). Wits: `OV_TALK`, three rounds of a line from the
-  teller and three answers (the wrong ones are the answers to other lines),
-  26 lines (6 bank only, 14 both, 6 card shop). Two or more right: a quiet
-  job (`end_rob` with `bub_on` 0 and `wanted` kept, `cops_off`,
-  `clean_car`). Otherwise the alarm: `wanted` + 1 before `end_rob` (one more
-  police car), then min(old + 1, 3). Test (REU): `ot_good` $5db, `ot_pos`
-  $5e4; a bank: `poke 4c 00; poke 24 00 03; poke 27 56 01; poke 2a c0 c0`,
+  shop the thoughts follow). Wits (2.16.0: a box over the street, like the
+  choice): `tp_main` stashes sprites 35-52 (`SP_MAN`-`SP_PRESS`, not shown
+  meanwhile: `lv_en` = 0) to `R_MSAVE` ($c000, bank 1), fetches the talk's
+  code (`tk_main`, assembled for `TK_RUN` = $c8c0, at most `TK_MAX` = 1152
+  bytes, an assert checks) into their place, runs it and fetches the sprites
+  back. The box (`tk_box`: columns 1-38, rows 4-20, `TK_X`/`TK_W`/`TK_Y`/`TK_H`)
+  uses `TK_NB` (44) character codes not on the shown screen, borrowed as the
+  thoughts do (`tk_borrow`: the table in the hidden screen's first page,
+  `R_HID`, the charset to `R_CSAVE`, the codes `tk_codes` in MMBUF): a
+  multicolor frame and its own 8x8 hires font (`tkGly` in talk.asm: frame,
+  ">" pointer, the letters used) on the asphalt grey; labels and the chosen
+  answer white, the rest black. Three rounds of a line from the teller and
+  three answers (the wrong ones are the answers to other lines), 26 lines (6
+  bank only, 14 both, 6 card shop). Two or more right: a quiet job (`end_rob`
+  with `bub_on` 0 and `wanted` kept, `cops_off`, `clean_car`). Otherwise the
+  alarm: `wanted` + 1 before `end_rob` (one more police car), then min(old +
+  1, 3). `tk_close` clears the box (`clear_bubble`) and gives the charset
+  back. Test (REU): `ot_good` $cd29, `ot_pos` $cd32; a bank: `poke 4c 00; poke 24 00 03; poke 27 56 01; poke 2a c0 c0`,
   fire, `poke 1d 01` for 1.2 s; the paint garage: `poke 24 00 04; poke 27 1c 05`.
+- Visits (2.16.0, REU only): on foot at any other bank or card shop door
+  (`at_door`, the same box as the robbery's door check) `visit` runs the talk
+  box once (`vis_run`): Vinnie asks something silly (`K_LAME`, 8) and the
+  teller or the owner answers (`K_REPLY`, 8; picked by `vbl` and `$d012`, not
+  the game's `rng`); fire, and he stands below the door. Nothing else
+  changes. `vis_skip` = the door just robbed: no visit while he comes out of
+  it. The talk's consts are used before talk.asm is imported, so talk.asm
+  exports labels (`vK_*`, `vTK_*`) for it. Test: the bank test with
+  `poke 4c 05` (another target).
 - Program space is as tight as in the standard edition (the REU code in the
   program is a few bytes: put new extras into the REU part, fetched into
   screen B or the bitmap area when they are used).
@@ -447,12 +478,12 @@ into characters and de-duplicated.
 - `$0400-$06ff` the 12 extra police car sprites (copied to `$f800` by
   `gen_shift_ba`, i.e. every time the city comes back from a bitmap screen),
   `$0700-$07ff` the chase tune (both copied there from the start-up data).
-- `$0801-$7fxx` program + data (must stay below $8000; about 55 bytes free since 2.15.0, 18 in the REU edition: check "Program ends" in the build output; about 15 bytes of the `.align 64` padding before `wall_row` are left for small tables or routines, e.g. `last_life`, `abs_speed`; big tables only used once the game runs belong in the tail, see below). After it
+- `$0801-$7fxx` program + data (must stay below $8000; about 1300 bytes free since 2.16.0 (the LZ title), 1030 in the REU edition: check "Program ends" in the build output; about 15 bytes of the `.align 64` padding before `wall_row` are left for small tables or routines, e.g. `last_life`, `abs_speed`; big tables only used once the game runs belong in the tail, see below). After it
   the start-up data: `start_up` (everything `start` does before the map is
   unpacked: it runs in place, the map goes over it afterwards), `k_snap`, the
   packed charset and sprites (unpacked before the map is). It must end below
-  $a000 (about 50 bytes left, 9 in the REU edition; its extras end
-  near $cd69, the limit is $d000).
+  $a000 (about 1300 bytes left, 1020 in the REU edition; its extras end
+  near $ce97, the limit is $d000).
 - Texts on bitmap pages: `Print(col, row, colour, "TEXT")` is `jsr pr_in`
   followed by the three bytes and the glyphs (6 bytes plus the text).
 - `$8000-$bfff` the city (see "The city"): `BLOCKS` the 23 block designs

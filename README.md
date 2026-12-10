@@ -25,7 +25,7 @@ Vinnie ponders in a thought cloud which card to take. A yellow REU badge on the 
 picture shows that the REU was found. Without an REU it plays exactly like
 the standard one.
 
-The REU edition also plays a little differently (2.15.0):
+The REU edition also plays a little differently (since 2.15.0):
 - **The mechanic:** the paint garage is a mechanic now. Up, down and fire pick
   a new paint job ($300, as before), a tuned engine ($500: about 10% more top
   speed and acceleration a stage) or better tires ($500: about 10% sharper
@@ -34,10 +34,15 @@ The REU edition also plays a little differently (2.15.0):
   is gone.
 - **Pew Pew or Wits and charm:** at each bank or card shop a thought cloud
   asks how to do the job (up, down and fire). Pew Pew is the robbery as
-  always. Wits and charm is a talk with the teller in three rounds: pick
-  Vinnie's answer from three. Two good answers: a quiet job, the loot without
-  an alarm, no wanted star, no guard. Otherwise the alarm goes off: the loot,
-  a wanted star and one more police car than usual.
+  always. Wits and charm is a talk with the teller in three rounds, in a box
+  over the street: pick Vinnie's answer from three. Two good answers: a quiet
+  job, the loot without an alarm, no wanted star, no guard. Otherwise the
+  alarm goes off: the loot, a wanted star and one more police car than usual.
+- **Just looking:** walk into any other bank or card shop and Vinnie asks
+  something silly ("CAN I BORROW YOUR BATHROOM?", "DO YOU SELL GOLDFISH?");
+  the teller or the owner answers, and he is back on the street (2.16.0).
+
+The logo on the title picture shines (2.16.0).
 
 ![Title](screenshots/1_title_b.png) ![Robbery](screenshots/5_robbery_1.png)
 ![Chase](screenshots/10_chase.png) ![City map](screenshots/11_city_map.png)

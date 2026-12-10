@@ -292,7 +292,7 @@ show_picture:
     sta zdst
     lda #>BITMAP
     sta zdst + 1
-    jsr unpack
+    jsr lz_unpack
     lda #<intro_screen
     sta zsrc
     lda #>intro_screen
@@ -301,7 +301,7 @@ show_picture:
     sta zdst
     lda #>SCR_A
     sta zdst + 1
-    jsr unpack
+    jsr lz_unpack
     lda #<intro_color
     sta zsrc
     lda #>intro_color
@@ -310,7 +310,7 @@ show_picture:
     sta zdst
     lda #>$d800
     sta zdst + 1
-    jsr unpack
+    jsr lz_unpack
 #if REU
     jsr REU_TITLE                   // the REU edition: its badge, if there is an REU
 #endif

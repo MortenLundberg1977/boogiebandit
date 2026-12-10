@@ -193,6 +193,14 @@
 .eval logoLine("BOOGIE", 8)
 .eval logoLine("BANDIT", 40)
 
+// the logo's character rows (BOOGIE 1-3, BANDIT 5-7) and their letters'
+// colour: yellow, orange, red (logoLine's bands); 0: not the logo
+.function logoRowCol(cy) {
+    .if (cy == 1 || cy == 5) .return 7
+    .if (cy == 2 || cy == 6) .return 8
+    .if (cy == 3 || cy == 7) .return 2
+    .return 0
+}
 // ---------------------------------------------------------------- to multicolor bitmap
 .var introBitmap = List()
 .var introScreen = List()
@@ -219,6 +227,21 @@
             .if (best >= 0) .eval pick.add(best)
         }
         .for (var k = pick.size(); k < 3; k++) .eval pick.add(0)
+        // the logo's rows: the letters' colour of the row always in colour
+        // RAM (the shine changes it there), the others in screen RAM
+        .var lc = logoRowCol(cy)
+        .if (lc > 0) {
+            .var others = List()
+            .for (var k = 0; k < 3; k++) .if (pick.get(k) != lc && pick.get(k) != 0) .eval others.add(pick.get(k))
+            .for (var c = 1; c < 16; c++) .if (c != lc && count.get(c) > 0) {
+                .var seen = false
+                .for (var k = 0; k < others.size(); k++) .if (others.get(k) == c) .eval seen = true
+                .errorif !seen, "the title logo's row " + cy + " has too many colours at column " + cx
+            }
+            .errorif others.size() > 2, "the title logo's row " + cy + " has too many colours at column " + cx
+            .for (var k = others.size(); k < 2; k++) .eval others.add(0)
+            .eval pick = List().add(others.get(0), others.get(1), lc)
+        }
         .for (var y = 0; y < 8; y++) {
             .var v = 0
             .for (var x = 0; x < 4; x++) {
