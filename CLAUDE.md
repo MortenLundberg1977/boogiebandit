@@ -199,7 +199,12 @@ tried before `try_steal`) puts his vehicle on the bus's centre line (its lane
 may hold parked cars), facing its way, `is_bus` = 1, `car_col` = `BUS_COL`,
 and goes on through `ts_take` (the end of `try_steal`: not the getaway car,
 `steal_seen`); `spawn_cab` starts the next bus. His bus is drawn with the bus
-sprites (direction from `car_frame`, expanded, in `place_sprites`), has the
+sprites (direction from `car_frame`, expanded, in `place_sprites`; since
+2.16.1 in 8 directions: the diagonals NE SE SW NW are `busDiag`, the bus
+half as wide, rotated by 45 degrees and shown x- and y-expanded; `bus_diag`
+copies the one needed into the CARMIR slot not on screen, `bus_last`/`bus_slot`,
+since the car does not use CARMIR meanwhile; `car_last` = $ff makes the car
+remake its own, and `bus_last` = $ff after a car frame or a bitmap page), has the
 car's box and physics with a top speed of `BUS_MAX` (2; `max_spd` in
 `dd_acc`); `is_bus` is 0 again with any other car and at a new game. While
 the bus waits at a stop and something touches it, it just waits (no horn,
@@ -478,11 +483,11 @@ into characters and de-duplicated.
 - `$0400-$06ff` the 12 extra police car sprites (copied to `$f800` by
   `gen_shift_ba`, i.e. every time the city comes back from a bitmap screen),
   `$0700-$07ff` the chase tune (both copied there from the start-up data).
-- `$0801-$7fxx` program + data (must stay below $8000; about 1300 bytes free since 2.16.0 (the LZ title), 1030 in the REU edition: check "Program ends" in the build output; about 15 bytes of the `.align 64` padding before `wall_row` are left for small tables or routines, e.g. `last_life`, `abs_speed`; big tables only used once the game runs belong in the tail, see below). After it
+- `$0801-$7fxx` program + data (must stay below $8000; about 930 bytes free since 2.16.1 (the LZ title), 660 in the REU edition: check "Program ends" in the build output; about 15 bytes of the `.align 64` padding before `wall_row` are left for small tables or routines, e.g. `last_life`, `abs_speed`; big tables only used once the game runs belong in the tail, see below). After it
   the start-up data: `start_up` (everything `start` does before the map is
   unpacked: it runs in place, the map goes over it afterwards), `k_snap`, the
   packed charset and sprites (unpacked before the map is). It must end below
-  $a000 (about 1300 bytes left, 1020 in the REU edition; its extras end
+  $a000 (about 920 bytes left, 650 in the REU edition; its extras end
   near $ce97, the limit is $d000).
 - Texts on bitmap pages: `Print(col, row, colour, "TEXT")` is `jsr pr_in`
   followed by the three bytes and the glyphs (6 bytes plus the text).

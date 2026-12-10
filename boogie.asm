@@ -1601,6 +1601,7 @@ gen_shift_ba:
     sta zdst + 1
     jsr unpack
     jsr mir_init                    // (car and arrow turned around: tail)
+    stx bus_last                    // (x = $ff: the bitmap went over CARMIR)
     lda #<shift_ba
     sta zdst
     lda #>shift_ba
@@ -4464,6 +4465,61 @@ sp_off:
     rts
 
 
+// his bus on a diagonal (a = 0-3: NE SE SW NW): copied into a CARMIR slot
+// (the other one than on screen), shown x- and y-expanded
+bus_diag:
+    tay
+    cpy bus_last
+    beq bd_show
+    sty bus_last
+    lda mir_dst                     // a car heading still to be turned
+    and #$fe                        // around into CARMIR: not any more
+    cmp #CARMIR
+    bne !+
+    lda #0
+    sta mir_dst
+!:  lda #$ff                        // (car_spr makes its own again)
+    sta car_last
+    lda bus_slot
+    eor #1
+    sta bus_slot
+    tax
+    lda bd_lo,y
+    sta bd_src + 1
+    lda bd_hi,y
+    sta bd_src + 2
+    lda bd_dlo,x
+    sta bd_dst + 1
+    ldx #62
+bd_src:
+    lda $ffff,x
+bd_dst:
+    sta CARMIR_PG,x
+    dex
+    bpl bd_src
+bd_show:
+    lda #7
+    sta t4
+    lda #33
+    sta t5
+    lda #$20
+    sta sh_xexp
+    sta sh_yexp
+    ldx #5
+    jsr spr_pos
+    lda bus_slot
+    ora #CARMIR
+    sta sh_ptr + 5
+    jmp ps_nocar
+bd_lo:      .byte <bus_dspr, <bus_dspr + 64, <bus_dspr + 128, <bus_dspr + 192
+bd_hi:      .byte >bus_dspr, >bus_dspr + 64, >bus_dspr + 128, >bus_dspr + 192
+bd_dlo:     .byte <($c000 + CARMIR * 64), <($c000 + CARMIR * 64 + 64)
+bus_last:   .byte $ff               // the diagonal in bus_slot
+bus_slot:   .byte 0                 // CARMIR + 0 / 1
+bus_dspr:   .fill busDiag.size(), busDiag.get(i)
+.label CARMIR_PG = ($c000 + CARMIR * 64) & $ff00
+.errorif (CARMIR & 1) != 0, "CARMIR must be even"
+.errorif floor(($c000 + CARMIR * 64) / 256) != floor(($c000 + CARMIR * 64 + 127) / 256), "CARMIR's two sprites must share a page"
 place_sprites:
     lda state                       // during a message: as before it
     cmp #ST_MSG
@@ -4494,15 +4550,17 @@ place_sprites:
     sta t4
     lda #44
     sta t5
-    lda is_bus                      // a hijacked bus: 4 directions, expanded
+    lda is_bus                      // a hijacked bus: 8 directions, expanded
     beq ps_car
     lda car_frame
     clc
-    adc #2
+    adc #1
     lsr
-    lsr
-    and #3
-    pha
+    and #7
+    lsr                             // N E S W, carry: the diagonal after it
+    bcc !+
+    jmp bus_diag
+!:  pha
     lsr
     bcc !+
     lda #7                          // east / west
@@ -4523,6 +4581,8 @@ ps_bus:
     sta sh_ptr + 5
     jmp ps_nocar
 ps_car:
+    lda #$ff                        // (the car may use CARMIR again)
+    sta bus_last
     ldx #5
     jsr spr_pos
     jsr car_spr                     // (32 headings)

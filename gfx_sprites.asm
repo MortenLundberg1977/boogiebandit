@@ -254,6 +254,20 @@
     .for (var i = 0; i < 64; i++) .eval guardSpr.add(s.get(i))
 }
 .const SP_BUS = 244             // + direction 0-3 (N E S W)
+// his hijacked bus also turns through the diagonals (NE SE SW NW): the bus
+// half as wide, shown x- and y-expanded (boogie.asm: bus_diag, copied into
+// a CARMIR slot when needed; the car does not use them meanwhile)
+.var busHalf = List()
+.for (var y = 0; y < busArt.size(); y++) {
+    .var s = ""
+    .for (var x = 0; x < 6; x++) .eval s = s + busArt.get(y).charAt(2 * x)
+    .eval busHalf.add(s)
+}
+.var busDiag = List()
+.for (var d = 0; d < 4; d++) {
+    .var s = rotSprite(busHalf, 45 + d * 90)
+    .for (var i = 0; i < 64; i++) .eval busDiag.add(s.get(i))
+}
 
 
 // the dancers on the high score page (4 frames, facing the viewer): arms
