@@ -50,11 +50,41 @@ police start gentle again (`jobs` = (level - 1) / 2, at most 6) and the job
 timer is 2 s shorter a level (at least `JOB_MIN`). Several robberies per trip
 are allowed (the police get tougher with each, as below).
 
-The arrow (lower left) and the bouncing marker point to one of three goals
+The arrow (lower left) and the bouncing marker point to one of four goals
 (`arrow_mode`, key A cycles it; the arrow's colour shows which, `arrow_cols`):
 0 the next job (yellow), 1 the friend's driveway (light green, `FRIEND` =
-16 in `door_xl/...`), 2 the nearest paint garage (light red, entries
-`GARAGE0` = 17-19, nearest by |dx| + |dy|). `goal_idx` in chase.asm picks
+32 in `door_xl/...`), 2 the nearest paint garage (light red, entries
+`GARAGE0` = 33-38, nearest by |dx| + |dy|), 3 the nearest disco (purple,
+`DISCO0` = 39-41; `goal_idx` searches either range, `gi_lo`).
+
+Discos (2.17.0): three office blocks are a disco (`dDisco` in gfx_city.asm:
+DISCO in the row colour on black, the water tank as a glitter ball on the
+black roof, a bank door). No character was free: the cracked sidewalk
+(`WALK2`, now = `WALK`) gave its character to the O; D, S, C are the suburb
+card shop's yellow letters, I the paint garage's (`addChar` shares them).
+The seventh office design became the disco (the office is still built
+first, so the random numbers and the city stay the same; offices that
+picked it use the first design), placed on 3 office blocks at least 5
+blocks apart without random numbers (the build prints their doors). On foot
+at a disco's door (`at_door`, after the job's door) `disco_in` (chase.asm):
+the chopper leaves, `lose_cops` (escaped!), `wanted` - 1, the door sound and
+the message DISCO! (`W_DISCO` = 23, purple; the city area had exactly its 6
+glyph bytes left: `WORD_GLYPHS` ends at $bfff now), then he stands below the
+door.
+
+The police chopper (2.17.0, chase.asm): `spawn_cops` with 3 wanted stars
+calls `heli_start`: sprite 6 (the marker's; a bullet still comes first),
+x- and y-expanded, one frame (`heliSpr` in gfx_sprites.asm, drawn in
+multicolor pixels) copied over SP_PRESS (its 7 rows of PRESS saved in
+`heli_save`, put back by `heli_off`, also on `title_go`). The rotor is the
+sprite colour, flickering `HELI_COL`/`HELI_COL2` (`sh_col + 6`, applied by
+the IRQ). `heli` 0 none, 1 after him, 2 flying off north (gone 256 pixels
+above him); `h_pos` world x/y. `heli_frame` (npc_frame): `HELI_SPD` (2) a
+frame on each axis towards `tgt`; 512 pixels away on an axis it leaves.
+While `heli` = 1: no ESCAPED!, `lose_cops` does nothing (paint, stolen
+cars), and every 128 frames an empty police slot gets a car (`cop_one`,
+the body of `spawn_cops`' loop). `chase_over` and `cops_off` make it leave;
+a disco too. Hidden during a robbery (the REU choice borrows the sprites). `goal_idx` in chase.asm picks
 the entry; the ring on the city map shows the same goal. It turns to the
 friend's house by itself when the car becomes clean with loot on board
 (stolen or painted, `clean_car`) and back to the next job after a delivery
@@ -483,18 +513,18 @@ into characters and de-duplicated.
 - `$0400-$06ff` the 12 extra police car sprites (copied to `$f800` by
   `gen_shift_ba`, i.e. every time the city comes back from a bitmap screen),
   `$0700-$07ff` the chase tune (both copied there from the start-up data).
-- `$0801-$7fxx` program + data (must stay below $8000; about 930 bytes free since 2.16.1 (the LZ title), 660 in the REU edition: check "Program ends" in the build output; about 15 bytes of the `.align 64` padding before `wall_row` are left for small tables or routines, e.g. `last_life`, `abs_speed`; big tables only used once the game runs belong in the tail, see below). After it
+- `$0801-$7fxx` program + data (must stay below $8000; about 330 bytes free since 2.17.0 (disco, chopper), 60 in the REU edition: check "Program ends" in the build output; about 15 bytes of the `.align 64` padding before `wall_row` are left for small tables or routines, e.g. `last_life`, `abs_speed`; big tables only used once the game runs belong in the tail, see below). After it
   the start-up data: `start_up` (everything `start` does before the map is
   unpacked: it runs in place, the map goes over it afterwards), `k_snap`, the
   packed charset and sprites (unpacked before the map is). It must end below
-  $a000 (about 920 bytes left, 650 in the REU edition; its extras end
+  $a000 (about 320 bytes left, 45 in the REU edition: the REU edition is nearly full; its extras end
   near $ce97, the limit is $d000).
 - Texts on bitmap pages: `Print(col, row, colour, "TEXT")` is `jsr pr_in`
   followed by the three bytes and the glyphs (6 bytes plus the text).
 - `$8000-$bfff` the city (see "The city"): `BLOCKS` the 23 block designs
   (512 bytes each, unpacked at start-up), `PRIV` 4 private copies, `GRID`
   (9 x 17), the `map_at` tables `MT_CB`/`MT_CY`/`MT_RG`/`MT_RH`/`MT_RL`
-  (256 bytes each, packed with the blocks), then the dancers (`DANCE_SRC`), `GRID_ORIG`, `MM_CODE` (the city map's character codes), the comic bubble glyphs (`WORD_GLYPHS`, `GL_TL`-`GL_BR`) and the greeting font (`GREET_GLY`): full up to $bff9.
+  (256 bytes each, packed with the blocks), then the dancers (`DANCE_SRC`), `GRID_ORIG`, `MM_CODE` (the city map's character codes), the comic bubble glyphs (`WORD_GLYPHS`, `GL_TL`-`GL_BR`) and the greeting font (`GREET_GLY`): full up to $bfff (2.17.0).
 - VIC bank 3: `$c000`/`$c400` screens A/B, `$c800` sprites 32-63 (HUD, bandit,
   marker, title text, police, map dots; HUD digits written at run time),
   `$d000` charset and `$d800` sprites 96-127 (car 96-119, arrow 120-127) under the I/O area,
@@ -568,7 +598,8 @@ plays music and effects and sets a second IRQ at line 80 (`irq_split`), which
 turns sprites 0-3 and 7 into police cars, cabs and the arrow (and sets their
 x/y expansion, for the roadblock). So those can't be shown above line 88
 (they are hidden there). Sprite 6 is the bank marker, or a police bullet
-(`SP_DOT`) while one flies; the car's colour comes from `sh_col + 5`.
+(`SP_DOT`) while one flies, or the police chopper (x/y-expanded, its colour
+from `sh_col + 6`, see the discos); the car's colour comes from `sh_col + 5`.
 
 The main loop waits for the frame to be taken, then: input, state
 (drive/walk/robbery/message), police and cabs, the job timer, camera (eases

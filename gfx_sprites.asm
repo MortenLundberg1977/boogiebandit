@@ -254,6 +254,39 @@
     .for (var i = 0; i < 64; i++) .eval guardSpr.add(s.get(i))
 }
 .const SP_BUS = 244             // + direction 0-3 (N E S W)
+
+// the police chopper (chase.asm, 2.17.0): seen from above, nose up, shown
+// x- and y-expanded on sprite 6, copied over the first PRESS FIRE sprite
+// while it flies. A white body with a black outline and cockpit, a tail
+// boom with a black tail rotor; the main rotor (an X) in the sprite colour,
+// which flickers between black and dark grey, so it seems to spin.
+// drawn in multicolor pixels (12 x 21; each one 4 x 2 screen pixels when
+// expanded): the rotor an X across the whole sprite
+.var heliArt = List()
+.for (var y = 0; y < 21; y++) {
+    .var s = ""
+    .for (var x = 0; x < 12; x++) {
+        .var c = "."
+        .var cx = x - 5.5
+        .var cy = y - 8.5
+        .var body = abs(cx) < 3 && y >= 2 && y <= 13 && !(abs(cx) > 2 && (y == 2 || y == 13))
+        .var tail = abs(cx) < 1 && y >= 14 && y <= 18
+        .var blade = abs(abs(cx) - abs(cy) / 2) < 0.6 && abs(cy) < 11
+        .if (blade) .eval c = "c"
+        .if (body) {
+            .eval c = "w"
+            .if (abs(cx) > 2 || y == 2 || y == 13 || (abs(cx) > 1 && (y == 3 || y == 12))) .eval c = "k"
+            .if (abs(cx) < 2 && y >= 3 && y <= 4) .eval c = "k"
+        }
+        .if (tail) .eval c = (x == 5) ? "k" : "w"
+        .if (y == 18 && abs(cx) < 3) .eval c = "k"
+        .if (body && blade && abs(cy) > 1 && y > 4) .eval c = "c"
+        .if (abs(cx) < 1 && abs(cy) < 1) .eval c = "k"
+        .eval s = s + c + c
+    }
+    .eval heliArt.add(s)
+}
+.var heliSpr = rotSprite(heliArt, 0)
 // his hijacked bus also turns through the diagonals (NE SE SW NW): the bus
 // half as wide, shown x- and y-expanded (boogie.asm: bus_diag, copied into
 // a CARMIR slot when needed; the car does not use them meanwhile)
@@ -331,6 +364,7 @@
 
 // "PRESS FIRE" in three hi-res sprites (shown x- and y-expanded on the title)
 .var pfText = "PRESS FIRE"
+.const pressRows = 7                // (rows with pixels: chase.asm heli_save)
 .var pfRows = List()
 .for (var y = 0; y < 21; y++) {
     .var bits = List()

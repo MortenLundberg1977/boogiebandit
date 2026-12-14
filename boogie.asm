@@ -65,7 +65,7 @@
 .const REVT = $fe00               // pixel reversing table for those (mir_init)
 .const MIR_LATE = 156 - 48          // turn one around only if the frame took less (perf, 2 lines; it takes up to 35)
 .const MUSSTORE = $0700          // the chase tune (music.asm), 256 bytes
-.const TAIL_SIZE = 2022           // the tables moved out of the program (see tail_src), exactly
+.const TAIL_SIZE = 2034           // the tables moved out of the program (see tail_src), exactly
 .const TAIL_PAGES = ceil(TAIL_SIZE / 256)
 .const TEMP = $e000               // where they wait during start-up
 .const BLOCKS = $8000            // the city block designs (512 bytes each), then
@@ -161,6 +161,11 @@
 .const FRIEND = NBANKS            // door_xl/... index of the friend's driveway
 .const GARAGE0 = NBANKS + 1       // door_xl/... index of the first paint garage
 .const NGARAGE = garageX.size()
+.const DISCO0 = GARAGE0 + NGARAGE // door_xl/... index of the first disco (NDISCO)
+.const W_DISCO = 23
+.const HELI_SPD = 2               // the police chopper (chase.asm): pixels a frame per axis
+.const HELI_COL = 0               // and its rotor's two greys
+.const HELI_COL2 = 11
 .const SPLIT_LINE = 80           // the HUD sprites end at line 76
 .const SPLIT_MIN_Y = 88          // shared sprites only below the HUD row
 .const JOB_TIME = $60            // seconds (BCD) for the first job
@@ -767,6 +772,8 @@ irq:
     lda sh_ptr + 6
     sta SCR_A + $3fe
     sta SCR_B + $3fe
+    lda sh_col + 6
+    sta $d02d
     lda sh_col + 4
     sta $d02b
 irq_taken:
@@ -1040,9 +1047,9 @@ read_input:
 !:  txa
     and #$02
     beq !+
-    ldx arrow_mode                  // A: next job -> friend -> paint -> ...
+    ldx arrow_mode                  // A: next job -> friend -> paint -> disco
     inx
-    cpx #3
+    cpx #4
     bcc ri_mode
     ldx #0
 ri_mode:
@@ -1081,6 +1088,7 @@ title_go:
     lda #0
     sta in_game
     sta $d015
+    jsr heli_off                    // (PRESS FIRE back from the chopper)
     jsr show_page
     // sprites: 0-2 "PRESS FIRE" (hi-res, expanded), 3 a yellow cab driving by
     lda #SP_PRESS
@@ -2831,7 +2839,15 @@ dw_move:
     stx vis_skip                    // (no visit while he comes out of it)
 #endif
     jmp start_rob
-!:
+!:  ldx #DISCO0 + NDISCO - 1        // at a disco's door?
+dd_loop:
+    jsr at_door
+    bcs dd_next
+    jmp disco_in
+dd_next:
+    dex
+    cpx #DISCO0
+    bcs dd_loop
 #if REU
     ldx #31                         // the REU edition: at another door, a visit
 !:  cpx target
@@ -4646,10 +4662,42 @@ ps_marker:
     sta sh_ptr + 6
     jmp ps_arrow
 ps_mark:
-    // the marker over the target bank (sprite 6), not during the robbery
+    // the marker over the target bank (sprite 6), not during the robbery;
+    // the police chopper takes it while there is one (chase.asm)
     lda pstate
     cmp #ST_ROB
     beq ps_arrow
+    lda heli
+    beq ps_mk
+    ldx #3
+!:  lda h_pos,x
+    sta px_l,x
+    dex
+    bpl !-
+    lda #7
+    sta t4
+    lda #33
+    sta t5
+    ldx #6
+    jsr spr_pos
+    lda sh_xexp
+    ora #$40
+    sta sh_xexp
+    lda sh_yexp
+    ora #$40
+    sta sh_yexp
+    lda #SP_PRESS
+    sta sh_ptr + 6
+    ldy #HELI_COL                   // the rotor flickers: it spins
+    lda vbl
+    and #2
+    beq !+
+    ldy #HELI_COL2
+!:  sty sh_col + 6
+    jmp ps_arrow
+ps_mk:
+    lda #5
+    sta sh_col + 6
     jsr goal_idx
     lda door_xl,x
     sta px_l
@@ -4680,7 +4728,7 @@ ps_mark:
     sta sh_ptr + 6
 ps_arrow:
     // the arrow (sprite 3) points from the player to the next job, the
-    // friend's house or a paint garage (arrow_mode; its colour says which)
+    // friend's house, a paint garage or a disco (arrow_mode; its colour says which)
     ldx arrow_mode
     lda arrow_cols,x
     sta sh_col + 3

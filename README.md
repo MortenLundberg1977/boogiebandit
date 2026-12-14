@@ -88,7 +88,16 @@ The logo on the title picture shines (2.16.0).
   car, so you can take the loot to your friend's house in it, and during a
   chase the police lose your trail.
 - The arrow (lower left): press A to switch between the next job (yellow
-  arrow), your friend's house (green) and the nearest paint garage (pink).
+  arrow), your friend's house (green), the nearest paint garage (pink) and
+  the nearest disco (purple).
+- Three discos in town (DISCO sign, a glitter ball on the black roof). Walk
+  in on foot: DISCO! Vinnie dances, the police lose his trail (ESCAPED!,
+  $500), the chopper flies off and one wanted star goes.
+- The police chopper: a chase with three wanted stars brings a helicopter.
+  While it follows you there is no escape: police cars keep coming, and a
+  paint job or a stolen car does not fool anyone. It is a bit slower than
+  your car, so a long run can leave it behind (it gives up two screens
+  away), or lose it at a disco.
 - Ram a cab or a parked car at full speed and Vinnie goes through the windscreen, three car
   lengths down the road. Walk back to the car (or steal another).
 - Three hearts, then game over. The best five bandits make the table on the
@@ -117,7 +126,7 @@ The logo on the title picture shines (2.16.0).
 | SPACE | city map (fire or SPACE to drive on) |
 | F1 | save the game (on the title: continue the saved game) |
 | M | music on / off |
-| A | the arrow: next job / friend's house / nearest paint garage |
+| A | the arrow: next job / friend's house / nearest paint garage / nearest disco |
 | D | raster time bar in the border (CPU time of each frame) |
 
 Floor it from a standstill or slide through a corner and you leave rubber on

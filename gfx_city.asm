@@ -82,7 +82,7 @@
 
 // ---------------------------------------------------------------- sidewalk, wall
 .var WALK = one(rows8("wwww", "wwww", "wwww", "wwww", "wwww", "wwww", "wwww", "wwww"), CL_FREE)
-.var WALK2 = one(rows8("wwww", "wwww", "ww.w", "w.ww", "wwww", "wwww", "wwww", "wwww"), CL_FREE)
+.var WALK2 = WALK               // (a cracked sidewalk once: its character went to the disco's O)
 .var HYDRANT = one(rows8("wwww", "wwww", "wbbw", "bbbb", "wbbw", "wwww", "wwww", "wwww"), CL_FREE)
 // a bus stop sign on the sidewalk on both sides of every avenue in the city,
 // in the middle of the block (BUS_ROW); the bus (chase.asm) stops there
@@ -147,6 +147,16 @@
     .eval paintText.add(s)
 }
 .var PAINTWORD = stamp(paintText, CL_SOLID)
+// the disco: DISCO in the row colour on black (D, S, C are the suburb card
+// shop's letters, I the paint garage's: only the O is new), a glitter ball
+// (the water tank) on its black roof, a door like a bank's
+.var discoText = List()
+.for (var y = 0; y < 8; y++) {
+    .var s = ""
+    .for (var i = 0; i < 5; i++) .for (var x = 0; x < 4; x++) .eval s = s + ((y >= 1 && fontPix("DISCO".charAt(i), x, y - 1)) ? "y" : "b")
+    .eval discoText.add(s)
+}
+.var DISCOWORD = stamp(discoText, CL_SOLID)
 .var paintBay = stamp(List().add(
     "wwwwwwwwwwwwwwww", "wbybbbybbybbbybw", "wbybbbybbybbbybw", "wbbbbbbbbbbbbbbw", "wbbbwbbbbbbwbbbw", "wbbbbbbbbbbbbbbw", "wbbbbbbbbbbbbbbw", "wbbbbbbbbbbbbbbw",
     "wbbbbbbbbbbbbbbw", "wbbbbbbbbbbbbbbw", "wbbbbbbbbbbbbbbw", "wbbbbbbbbbbbbbbw", "wbbbbbbbbbbbbbbw", "wbbbbbbbbbbbbbbw", "wbbbbbbbbbbbbbbw", "wbbbbbbbbbbbbbbw",
@@ -458,6 +468,14 @@
         .eval mstamp(cx + 4, LBY + 3, cardSign)
         .eval mstamp(cx + 4, LBY + LBH - 1, bankDoor)
     }
+    .if (kind == "disco") {
+        .eval buildings(LBX, LBY, cx - LBX, LBH)
+        .eval nine(cx, LBY, 10, LBH, roofShop)
+        .eval buildings(cx + 10, LBY, LBX + LBW - cx - 10, LBH)
+        .eval mstamp(cx + 2, LBY + 1, DISCOWORD)
+        .eval mstamp(cx + 4, LBY + 3, TANK)
+        .eval mstamp(cx + 4, LBY + LBH - 1, bankDoor)
+    }
     .if (kind == "garage") {
         .eval buildings(LBX, LBY, cx - LBX, LBH)
         .eval nine(cx, LBY, 10, LBH, roofC)
@@ -510,7 +528,17 @@
 .eval dOffice.add(block("office", 2, false))
 .eval dOffice.add(block("office", 0, false))
 .eval dOffice.add(block("office", 1, false))
-.eval dOffice.add(block("office", 2, false))
+// the seventh office design became the disco (2.17.0): the office is still
+// drawn first, so the random numbers (and the city) stay the same; offices
+// that picked it use the first design
+.var seedDisco = seed
+.eval block("office", 2, false)
+.eval blocks.remove(blocks.size() - 1)
+.var seedAfter = seed
+.eval seed = seedDisco
+.var dDisco = block("disco", 2, false)
+.eval seed = seedAfter
+.eval dOffice.add(dOffice.get(0))
 .var dBank = List()
 .eval dBank.add(block("bank", 0, false))
 .eval dBank.add(block("bank", 2, false))
@@ -657,6 +685,29 @@
 }
 .eval seed = seedKeep
 .print "Closed roads: " + nClosed
+// three discos on office blocks, apart from each other (no random numbers)
+.const NDISCO = 3
+.var discoX = List()
+.var discoY = List()
+.for (var n = cp; n < cityFree.size() && discoX.size() < NDISCO; n++) {
+    .var g = cityFree.get(n)
+    .var i = mod(g, GW)
+    .var j = floor(g / GW)
+    .var ok = grid.get(g) == dOffice.get(0) || grid.get(g) == dOffice.get(1) || grid.get(g) == dOffice.get(2)
+    .if (g == floor((START_X / 8 + 13) / 32) + floor((START_Y / 8 + 5) / 16) * GW) .eval ok = false
+    .for (var k = 0; k < discoX.size(); k++) {
+        .var di = floor((discoX.get(k) / 8 - BLK_X0) / BW)
+        .var dj = floor((discoY.get(k) / 8 - BLK_Y0) / BH)
+        .if (abs(di - i) + abs(dj - j) < 5) .eval ok = false
+    }
+    .if (ok) {
+        .eval grid.set(g, dDisco)
+        .eval discoX.add(blockPX(i) + DOOR_DX)
+        .eval discoY.add(blockPY(j) + DOOR_DY)
+    }
+}
+.errorif discoX.size() != NDISCO, "not enough places for the discos"
+.for (var k = 0; k < NDISCO; k++) .print "Disco " + k + ": door x $" + toHexString(discoX.get(k)) + ", y $" + toHexString(discoY.get(k))
 .const NBLOCKS = blocks.size()
 .const NPRIV = 4                // spare blocks: private copies of blocks a car was stolen from
 .errorif NBLOCKS + NPRIV > 31, "too many block designs: " + NBLOCKS
@@ -681,7 +732,8 @@
                               "CRASH!", "BAM!", "SWAG!", "YOINK!", "LOOT!", "CASH!", "KABOOM!", "KACHING!",
                               "BUSTED!", "ESCAPED!", "TOO SLOW!",   // 16-18: messages
                               "SAFE! LEVEL UP!", "HOT CAR!", "LOSE THE COPS!",   // 19-21: at the friend's house
-                              "       ")   // 22: blank, for the greeting (W_GREET)
+                              "       ",   // 22: blank, for the greeting (W_GREET)
+                              "DISCO!")    // 23: Vinnie dances at the disco (W_DISCO)
 .var glyphOrder = ""
 .for (var w = 0; w < bubbleWords.size(); w++) {
     .var s = bubbleWords.get(w)
@@ -783,6 +835,10 @@
 .for (var i = 0; i < garageX.size(); i++) {
     .eval goalX.add(garageX.get(i))
     .eval goalY.add(garageY.get(i))
+}
+.for (var i = 0; i < discoX.size(); i++) {         // the discos
+    .eval goalX.add(discoX.get(i))
+    .eval goalY.add(discoY.get(i))
 }
 
 // for testing: where the first car parked on an avenue is (world pixels)

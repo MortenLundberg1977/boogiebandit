@@ -100,9 +100,13 @@ nf_next:
 !:  jsr rng_next                    // now and then a cab honks somewhere
     bne !+                          // (1 in 255 frames, about every 5 s)
     jsr honk
-!:  lda chase
+!:  jsr heli_frame
+    lda chase
     beq nf_done
     jsr block_try
+    lda heli                        // the chopper follows him: no escape
+    cmp #1
+    beq nf_done
     ldx #2                          // any police car still on the trail?
 !:  lda n_type,x
     cmp #NT_COP
@@ -132,6 +136,7 @@ nf_done:
 
 // the chase is over: the roadblock goes, the officer gets in, no bullets
 chase_over:
+    jsr heli_leave
     lda #0
     sta chase
     sta bul_t
@@ -1402,6 +1407,9 @@ np_paid:
     jsr sfx_play
     // the police look for a red car...
 lose_cops:
+    lda heli                        // the chopper sees him: no
+    cmp #1
+    beq lc_rts
     ldx #2
 !:  lda n_type,x
     cmp #NT_COP
@@ -1412,7 +1420,211 @@ lose_cops:
     sta n_wait,x
 !:  dex
     bpl !--
+lc_rts:
     rts                             // (npc_frame ends the chase: escaped!)
+
+// ---------------------------------------------------------------- the police chopper
+// (2.17.0) A chase with three wanted stars brings a police helicopter too
+// (sprite 6, the marker's, x- and y-expanded; its two frames borrow the
+// PRESS FIRE sprites, which heli_off puts back). It flies at the player
+// HELI_SPD pixels a frame on each axis (the car does 3). While it follows
+// him (heli = 1) there is no ESCAPED!, a new paint job or a stolen car does
+// not shake the police, and an empty police slot gets a new car every 2.5
+// seconds. It gives up (heli = 2: flies off north) 512 pixels away, when
+// the chase is over, or when he dances at a disco.
+heli_start:
+    lda heli
+    bne hs_on
+    ldx #63                         // PRESS (its first 7 rows) away, the
+!:  lda SPRLO + (SP_PRESS - 32) * 64,x  // chopper in
+    cpx #21
+    bcs !+
+    sta heli_save,x
+!:  lda heli_spr,x
+    sta SPRLO + (SP_PRESS - 32) * 64,x
+    dex
+    bpl !--
+    ldx #3                          // it comes from the north
+!:  lda tgt_xl,x
+    sta h_pos,x
+    dex
+    bpl !-
+    lda h_pos + 2
+    sec
+    sbc #<200
+    sta h_pos + 2
+    lda h_pos + 3
+    sbc #>200
+    sta h_pos + 3
+    bcs hs_on
+    lda #0
+    sta h_pos + 2
+    sta h_pos + 3
+hs_on:
+    lda #1
+    sta heli
+    rts
+heli_leave:
+    lda heli
+    beq !+
+    lda #2
+    sta heli
+!:  rts
+// PRESS FIRE back (the title, a chopper that has gone)
+heli_off:
+    lda heli
+    beq !++
+    ldx #63
+!:  lda #0
+    cpx #21
+    bcs !+
+    lda heli_save,x
+!:  sta SPRLO + (SP_PRESS - 32) * 64,x
+    dex
+    bpl !--
+    lda #0
+    sta heli
+!:  rts
+// every frame (npc_frame, after set_target)
+heli_frame:
+    lda heli
+    beq hf_rts
+    ldx #3                          // t0-t3 = player - chopper
+!:  lda tgt_xl,x
+    sta t0,x
+    dex
+    bpl !-
+    lda t0
+    sec
+    sbc h_pos
+    sta t0
+    lda t1
+    sbc h_pos + 1
+    sta t1
+    lda t2
+    sec
+    sbc h_pos + 2
+    sta t2
+    lda t3
+    sbc h_pos + 3
+    sta t3
+    lda heli
+    cmp #1
+    beq hf_track
+    lda h_pos + 2                   // flying off: north, gone 256 pixels
+    sec                             // above him
+    sbc #3
+    sta h_pos + 2
+    bcs !+
+    dec h_pos + 3
+!:  lda t3
+    bmi hf_rts
+    beq hf_rts
+    jmp heli_off
+hf_track:
+    ldx #2                          // 512 pixels away: it gives up
+!:  lda t1,x
+    bpl !+
+    eor #$ff
+!:  cmp #2
+    bcs heli_leave
+    dex
+    dex
+    bpl !--
+    ldx #2                          // towards him on both axes
+!:  jsr heli_axis
+    dex
+    dex
+    bpl !-
+    lda chase                       // police cars keep coming
+    beq hf_rts
+    lda vbl
+    and #127
+    bne hf_rts
+    ldx #2
+!:  lda n_type,x
+    beq !+
+    dex
+    bpl !-
+hf_rts:
+    rts
+!:  jmp cop_one
+// one axis (x = 0, 2): at most HELI_SPD pixels towards him
+heli_axis:
+    lda t1,x
+    bmi ha_neg
+    bne ha_pos
+    lda t0,x
+    cmp #HELI_SPD
+    bcc ha_add                      // (nearer: right there)
+ha_pos:
+    lda #HELI_SPD
+ha_add:
+    clc
+    adc h_pos,x
+    sta h_pos,x
+    bcc !+
+    inc h_pos + 1,x
+!:  rts
+ha_neg:
+    cmp #$ff
+    bne ha_sub
+    lda t0,x
+    cmp #256 - HELI_SPD
+    bcc ha_sub
+    clc                             // (a = -1 or -2: right there)
+    adc h_pos,x
+    sta h_pos,x
+    bcs !+
+    dec h_pos + 1,x
+!:  rts
+ha_sub:
+    lda h_pos,x
+    sec
+    sbc #HELI_SPD
+    sta h_pos,x
+    bcs !+
+    dec h_pos + 1,x
+!:  rts
+heli:       .byte 0                 // 0 none, 1 after him, 2 flying off
+h_pos:      .byte 0, 0, 0, 0        // world x, y (low, high)
+heli_spr:   .fill heliSpr.size(), heliSpr.get(i)
+heli_save:  .fill 21, 0             // PRESS meanwhile (the rest is empty)
+.errorif pressRows != 7, "heli_save keeps 7 rows of PRESS FIRE"
+
+// ---------------------------------------------------------------- the disco
+// (2.17.0) Vinnie walks into a disco (x = its door): DISCO! (the game
+// waits), the chopper flies off, the police lose the trail (escaped!) and
+// a wanted star goes; then he stands outside, below the door.
+disco_in:
+    lda door_xl,x
+    sta man_xl
+    lda door_xh,x
+    sta man_xh
+    lda door_yl,x
+    clc
+    adc #8
+    sta man_yl
+    lda door_yh,x
+    adc #0
+    sta man_yh
+    lda #2
+    sta man_dir
+    jsr heli_leave
+    jsr lose_cops
+    lda wanted
+    beq !+
+    dec wanted
+    lda hud_dirty
+    ora #3
+    sta hud_dirty
+!:  lda #SFX_DOOR
+    jsr sfx_play
+    lda #0
+    sta msg_next
+    lda #W_DISCO
+    ldx #4
+    jmp show_msg
 
 // a car stolen during a chase: police very near the bandit (about 120
 // pixels) saw it and stay after him, otherwise every one loses the trail
@@ -1562,10 +1774,23 @@ spawn_cops:
     bcc !+
     lda #2
 !:  sta ncops
-    ldx #0
+    lda wanted                      // three stars: the chopper comes too
+    cmp #3
+    bcc !+
+    jsr heli_start
+!:  ldx #0
 sc_loop:
     cpx ncops
     bcs sc_done
+    jsr cop_one
+    inx
+    jmp sc_loop
+sc_done:
+    lda #20                         // the first roadblock after a moment
+    sta block_cd
+    rts
+// a police car in slot x, a few blocks from the player (x kept)
+cop_one:
     lda cop_ox,x
     sta t4
     lda #7
@@ -1587,15 +1812,11 @@ sc_loop:
     stx ni
     jsr npc_at_node
     ldx ni
-    inx
-    jmp sc_loop
-sc_done:
-    lda #20                         // the first roadblock after a moment
-    sta block_cd
     rts
 
 // all police gone (busted, a new chase)
 cops_off:
+    jsr heli_leave
     lda officer
     bmi !+
     jsr officer_in
@@ -2182,7 +2403,7 @@ tb_no:
 // index), by arrow_mode (key A; the arrow's colour shows it): 0 the next
 // job (yellow), 1 the friend's house (light green), 2 the nearest paint
 // garage (light red, nearest to the player by |dx| + |dy|)
-arrow_cols: .byte 7, 13, 10
+arrow_cols: .byte 7, 13, 10, 4
 goal_idx:
     lda arrow_mode
     bne !+
@@ -2192,11 +2413,19 @@ goal_idx:
     bne gi_paint
     ldx #FRIEND
     rts
-gi_paint:
+gi_paint:                           // 2: the nearest paint garage, 3: disco
+    ldx #GARAGE0 + NGARAGE - 1
+    ldy #GARAGE0
+    cmp #2
+    beq !+
+    ldx #DISCO0 + NDISCO - 1
+    ldy #DISCO0
+!:  sty gi_lo + 1
+    stx t4
     jsr set_target
+    ldx t4
     lda #$ff
     sta t3                          // best distance (high byte $ff: none)
-    ldx #GARAGE0 + NGARAGE - 1
 gi_loop:
     lda door_xl,x                   // |dx|
     sec
@@ -2246,7 +2475,8 @@ gi_best:
     stx t4
 gi_next:
     dex
-    cpx #GARAGE0
+gi_lo:
+    cpx #GARAGE0                    // (or DISCO0)
     bcs gi_loop
     ldx t4
 sf_none:                            // (also safe_check: not driving or walking)
