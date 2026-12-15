@@ -74,10 +74,15 @@ door.
 
 The police chopper (2.17.0, chase.asm): `spawn_cops` with 3 wanted stars
 calls `heli_start`: sprite 6 (the marker's; a bullet still comes first),
-x- and y-expanded, one frame (`heliSpr` in gfx_sprites.asm, drawn in
-multicolor pixels) copied over SP_PRESS (its 7 rows of PRESS saved in
-`heli_save`, put back by `heli_off`, also on `title_go`). The rotor is the
-sprite colour, flickering `HELI_COL`/`HELI_COL2` (`sh_col + 6`, applied by
+x- and y-expanded, three frames of a spinning two-blade rotor (2.18.0:
+`heliFrame` in gfx_sprites.asm, multicolor pixels; `heli_rot` 0-5 counts
+in `heli_frame`, `ps_mark` shows frame `heli_rot` / 2) over the three
+PRESS FIRE sprites SP_PRESS..+2, put back by `heli_off` (also on
+`title_go`). Standard edition: `heli_spr` in the program, the 7 rows of
+PRESS FIRE in `heli_save` (63 bytes). REU edition: PRESS FIRE stashed to
+`R_PSAVE` ($d000, bank 1) and the frames fetched from `R_HELI` (`vis_hs`/
+`vis_hf`/`vis_hb` in `vis_tab`, `vis_dma`); no REU, no chopper. Colour
+`HELI_COL` (6, police blue: the outline and tail boom; `sh_col + 6`, applied by
 the IRQ). `heli` 0 none, 1 after him, 2 flying off north (gone 256 pixels
 above him); `h_pos` world x/y. `heli_frame` (npc_frame): `HELI_SPD` (2) a
 frame on each axis towards `tgt`; 512 pixels away on an axis it leaves.
@@ -289,7 +294,10 @@ standard one. The program itself only has five `jsr`s (start,
 `show_picture`, `bust`, `music_play`, `do_rob`). The standard `boogie.prg` stays byte
 for byte the same when REU code changes (compare the files).
 Now in the REU (the load image from $a000 goes to REU 0; the `R_*` consts at
-the top of boogie.asm):
+the top of boogie.asm; since 2.18.0 that image is only the newspaper code,
+no padding: the badge, the card shop thoughts' glyphs and texts and the
+chopper's frames (`thxAll`) are LZ-packed with the talk's texts and the
+tunes, `txAll` in talk.asm, and `ri_tx` stashes them from `R_BADGE` on):
 - 0: the newspaper code (`news_ov`, assembled for `NEWS_OV` = $c400, screen B,
   free while a bitmap page is shown, 1K = `R_OVLEN`, 28 bytes left in 2.15.0);
   the newspaper page: the bitmap at `R_BITMAP` ($8000; LZ-packed in the
@@ -398,7 +406,8 @@ the top of boogie.asm):
   multicolor frame and its own 8x8 hires font (`tkGly` in talk.asm: frame,
   ">" pointer, the letters used) on the asphalt grey; labels and the chosen
   answer white, the rest black. Three rounds of a line from the teller and
-  three answers (the wrong ones are the answers to other lines), 26 lines (6
+  three answers (2.18.0: the right one is the line's answer, the two wrong
+  ones Vinnie fumbling the charm, any two of 16, `K_FUMB`), 26 lines (6
   bank only, 14 both, 6 card shop). Two or more right: a quiet job (`end_rob`
   with `bub_on` 0 and `wanted` kept, `cops_off`, `clean_car`). Otherwise the
   alarm: `wanted` + 1 before `end_rob` (one more police car), then min(old +
@@ -513,12 +522,13 @@ into characters and de-duplicated.
 - `$0400-$06ff` the 12 extra police car sprites (copied to `$f800` by
   `gen_shift_ba`, i.e. every time the city comes back from a bitmap screen),
   `$0700-$07ff` the chase tune (both copied there from the start-up data).
-- `$0801-$7fxx` program + data (must stay below $8000; about 330 bytes free since 2.17.0 (disco, chopper), 60 in the REU edition: check "Program ends" in the build output; about 15 bytes of the `.align 64` padding before `wall_row` are left for small tables or routines, e.g. `last_life`, `abs_speed`; big tables only used once the game runs belong in the tail, see below). After it
+- `$0801-$7fxx` program + data (must stay below $8000; about 120 bytes free since 2.18.0 (three chopper frames), 125 in the REU edition: check "Program ends" in the build output; about 15 bytes of the `.align 64` padding before `wall_row` are left for small tables or routines, e.g. `last_life`, `abs_speed`; big tables only used once the game runs belong in the tail, see below). After it
   the start-up data: `start_up` (everything `start` does before the map is
   unpacked: it runs in place, the map goes over it afterwards), `k_snap`, the
   packed charset and sprites (unpacked before the map is). It must end below
-  $a000 (about 320 bytes left, 45 in the REU edition: the REU edition is nearly full; its extras end
-  near $ce97, the limit is $d000).
+  $a000 (about 100 bytes left, 105 in the REU edition; its extras end
+  near $cff2, the limit is $d000: full. Packed texts cost about as much as
+  they are long).
 - Texts on bitmap pages: `Print(col, row, colour, "TEXT")` is `jsr pr_in`
   followed by the three bytes and the glyphs (6 bytes plus the text).
 - `$8000-$bfff` the city (see "The city"): `BLOCKS` the 23 block designs

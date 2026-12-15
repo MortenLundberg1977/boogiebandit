@@ -255,38 +255,47 @@
 }
 .const SP_BUS = 244             // + direction 0-3 (N E S W)
 
-// the police chopper (chase.asm, 2.17.0): seen from above, nose up, shown
-// x- and y-expanded on sprite 6, copied over the first PRESS FIRE sprite
-// while it flies. A white body with a black outline and cockpit, a tail
-// boom with a black tail rotor; the main rotor (an X) in the sprite colour,
-// which flickers between black and dark grey, so it seems to spin.
-// drawn in multicolor pixels (12 x 21; each one 4 x 2 screen pixels when
-// expanded): the rotor an X across the whole sprite
-.var heliArt = List()
-.for (var y = 0; y < 21; y++) {
-    .var s = ""
-    .for (var x = 0; x < 12; x++) {
-        .var c = "."
-        .var cx = x - 5.5
-        .var cy = y - 8.5
-        .var body = abs(cx) < 3 && y >= 2 && y <= 13 && !(abs(cx) > 2 && (y == 2 || y == 13))
-        .var tail = abs(cx) < 1 && y >= 14 && y <= 18
-        .var blade = abs(abs(cx) - abs(cy) / 2) < 0.6 && abs(cy) < 11
-        .if (blade) .eval c = "c"
-        .if (body) {
-            .eval c = "w"
-            .if (abs(cx) > 2 || y == 2 || y == 13 || (abs(cx) > 1 && (y == 3 || y == 12))) .eval c = "k"
-            .if (abs(cx) < 2 && y >= 3 && y <= 4) .eval c = "k"
+// the police chopper (chase.asm, 2.18.0): a gunship seen from above, nose
+// up, shown x- and y-expanded on sprite 6, in three frames of a long
+// two-blade rotor (-30, 30, 90 degrees: it spins), copied over the three
+// PRESS FIRE sprites while it flies. Drawn in multicolor pixels (12 x 21):
+// a white pod with a dark cockpit, its outline and the tail boom's in the
+// sprite colour (police blue), a black rotor and tail rotor.
+.function heliFrame(ang) {
+    .var g = List()
+    .for (var y = 0; y < 21; y++) {
+        .var s = List()
+        .for (var x = 0; x < 12; x++) {
+            .var c = "."
+            .var cx = x - 5.5
+            .var fy = (y - 8.5) / 5.8
+            .var fw = 3.2 * sqrt(max(0, 1 - fy * fy))
+            .var body = abs(cx) < fw && y >= 3 && y <= 14
+            .if (body) .eval c = (abs(cx) > fw - 1.05 || y == 3 || y == 14) ? "c" : "w"
+            .if (body && y >= 4 && y <= 6 && abs(cx) < fw - 1) .eval c = "k"
+            .if (abs(cx) < 1 && y >= 15 && y <= 18) .eval c = (x == 5) ? "c" : "w"
+            .if (y == 19 && abs(cx) < 2.6) .eval c = "k"
+            .eval s.add(c)
         }
-        .if (tail) .eval c = (x == 5) ? "k" : "w"
-        .if (y == 18 && abs(cx) < 3) .eval c = "k"
-        .if (body && blade && abs(cy) > 1 && y > 4) .eval c = "c"
-        .if (abs(cx) < 1 && abs(cy) < 1) .eval c = "k"
-        .eval s = s + c + c
+        .eval g.add(s)
     }
-    .eval heliArt.add(s)
+    .var a = ang * PI / 180
+    .for (var t = -10.4; t <= 10.4; t = t + 0.2) {
+        .var px = floor(6 + t * cos(a) / 2)
+        .var py = floor(9 + t * sin(a))
+        .if (px >= 0 && px < 12 && py >= 0 && py < 21) .eval g.get(py).set(px, "k")
+    }
+    .var rows = List()
+    .for (var y = 0; y < 21; y++) {
+        .var r = ""
+        .for (var x = 0; x < 12; x++) .eval r = r + g.get(y).get(x) + g.get(y).get(x)
+        .eval rows.add(r)
+    }
+    .return rows
 }
-.var heliSpr = rotSprite(heliArt, 0)
+.var heliSpr = List()
+.for (var f = 0; f < 3; f++) .eval heliSpr.addAll(rotSprite(heliFrame(f * 60 - 30), 0))
+.errorif heliSpr.size() != 192, "three chopper frames"
 // his hijacked bus also turns through the diagonals (NE SE SW NW): the bus
 // half as wide, shown x- and y-expanded (boogie.asm: bus_diag, copied into
 // a CARMIR slot when needed; the car does not use them meanwhile)

@@ -164,8 +164,8 @@
 .const DISCO0 = GARAGE0 + NGARAGE // door_xl/... index of the first disco (NDISCO)
 .const W_DISCO = 23
 .const HELI_SPD = 2               // the police chopper (chase.asm): pixels a frame per axis
-.const HELI_COL = 0               // and its rotor's two greys
-.const HELI_COL2 = 11
+.const HELI_COL = 6               // and its colour (police blue)
+.const R_PSAVE = $d000            // REU bank 1: PRESS FIRE while the chopper flies
 .const SPLIT_LINE = 80           // the HUD sprites end at line 76
 .const SPLIT_MIN_Y = 88          // shared sprites only below the HUD row
 .const JOB_TIME = $60            // seconds (BCD) for the first job
@@ -3009,6 +3009,18 @@ vis_tab:    .word vTK_RUN, vR_MSAVE
             .byte 1
             .word vTK_MAX
             .byte $91
+vis_hs:     .word SPRLO + (SP_PRESS - 32) * 64, R_PSAVE  // (chase.asm) PRESS FIRE away,
+            .byte 1
+            .word 192
+            .byte $90
+vis_hf:     .word SPRLO + (SP_PRESS - 32) * 64, R_HELI   // the chopper in,
+            .byte 0
+            .word 192
+            .byte $91
+vis_hb:     .word SPRLO + (SP_PRESS - 32) * 64, R_PSAVE  // PRESS FIRE back
+            .byte 1
+            .word 192
+            .byte $91
 vis_door:   .byte 0
 vis_skip:   .byte $ff               // the door robbed last (Vinnie comes out there)
 #endif
@@ -4686,14 +4698,13 @@ ps_mark:
     lda sh_yexp
     ora #$40
     sta sh_yexp
-    lda #SP_PRESS
+    lda heli_rot                    // the rotor's frame
+    lsr
+    clc
+    adc #SP_PRESS
     sta sh_ptr + 6
-    ldy #HELI_COL                   // the rotor flickers: it spins
-    lda vbl
-    and #2
-    beq !+
-    ldy #HELI_COL2
-!:  sty sh_col + 6
+    lda #HELI_COL
+    sta sh_col + 6
     jmp ps_arrow
 ps_mk:
     lda #5
@@ -5890,7 +5901,6 @@ nv_col: .fill nvCol.size(), nvCol.get(i)
 news_ov_end:
 }
 .errorif * > extras + R_OVLEN, "the newspaper code is too long"
-* = extras + R_OVLEN "REU extras: the badge"
 // the badge: "REU" in yellow on black, one row of 5 cells (01 black, 10 yellow)
 .var badgeBits = List()
 .for (var c = 0; c < 5; c++) .for (var r = 0; r < 8; r++) {
@@ -5903,19 +5913,21 @@ news_ov_end:
     }
     .eval badgeBits.add(v)
 }
-.fill 40, badgeBits.get(i)
-.fill 5, $07
-.fill 5, 0
-.errorif * != extras + R_THGLY, "the REU extras' length is wrong"
-// the thoughts in a card shop (gfx_think.asm): glyphs, texts
-th_gly_rec:
-.fill TH_NB * 8, thinkGly.get(i)
-.const R_TGLY = th_gly_rec - extras
-th_txt_rec:
-.fill thinkTxt.size(), thinkTxt.get(i)
-.const R_TTXT = th_txt_rec - extras
 extras_end:
-.label R_TUNE2 = extras_end - extras // "Midnight Meter", "Hot Asphalt" (packed with the texts)
+// (2.18.0) the badge (40 bitmap bytes, 5 screen, 5 colour), then the
+// thoughts in a card shop (gfx_think.asm: glyphs, texts) and the chopper's
+// three frames (gfx_sprites.asm): packed with the talk's texts (talk.asm:
+// txAll) and stashed with the tunes after them (ri_tx)
+.label R_TGLY = R_THGLY
+.label R_TTXT = R_TGLY + TH_NB * 8
+.label R_HELI = R_TTXT + thinkTxt.size()
+.var thxAll = List().addAll(badgeBits)
+.for (var i = 0; i < 5; i++) .eval thxAll.add($07)
+.for (var i = 0; i < 5; i++) .eval thxAll.add(0)
+.errorif R_BADGE + thxAll.size() != R_THGLY, "the badge's length is wrong"
+.for (var i = 0; i < TH_NB * 8; i++) .eval thxAll.add(thinkGly.get(i))
+.eval thxAll.addAll(thinkTxt).addAll(heliSpr)
+.label R_TUNE2 = R_HELI + heliSpr.size() // "Midnight Meter", "Hot Asphalt" (packed with the texts)
 .label R_TUNE1 = R_TUNE2 + TUNE_LEN
 .errorif R_TUNE1 + TUNE_LEN > R_BITMAP, "the REU extras run into the bitmap's place"
 // the newspaper's bitmap, packed (reu_init unpacks it to $e000 and stashes it)
@@ -6752,9 +6764,9 @@ reu_tb:     .byte 0
 ri_test:    .word reu_tb, $fff0
             .byte 0
             .word 1
-ri_tx:      .word BITMAP + TXT_LEN, R_TUNE2
+ri_tx:      .word BITMAP + TXT_LEN, R_BADGE
             .byte 0
-            .word TUNE_LEN * 2
+            .word thxAll.size() + TUNE_LEN * 2
             .word BITMAP, 0
             .byte R_TXT_BANK
             .word TXT_LEN

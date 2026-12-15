@@ -35,7 +35,8 @@ The REU edition also plays a little differently (since 2.15.0):
 - **Pew Pew or Wits and charm:** at each bank or card shop a thought cloud
   asks how to do the job (up, down and fire). Pew Pew is the robbery as
   always. Wits and charm is a talk with the teller in three rounds, in a box
-  over the street: pick Vinnie's answer from three. Two good answers: a quiet
+  over the street: pick Vinnie's answer from three: one charming, two where
+  he fumbles it ("IS THAT A GOLD TOOTH?"). Two good answers: a quiet
   job, the loot without an alarm, no wanted star, no guard. Otherwise the
   alarm goes off: the loot, a wanted star and one more police car than usual.
 - **Just looking:** walk into any other bank or card shop and Vinnie asks
@@ -93,7 +94,9 @@ The logo on the title picture shines (2.16.0).
 - Three discos in town (DISCO sign, a glitter ball on the black roof). Walk
   in on foot: DISCO! Vinnie dances, the police lose his trail (ESCAPED!,
   $500), the chopper flies off and one wanted star goes.
-- The police chopper: a chase with three wanted stars brings a helicopter.
+- The police chopper: a chase with three wanted stars brings a helicopter
+  (a gunship seen from above, its rotor spinning; the REU edition needs the
+  REU for it).
   While it follows you there is no escape: police cars keep coming, and a
   paint job or a stolen car does not fool anyone. It is a bit slower than
   your car, so a long run can leave it behind (it gives up two screens

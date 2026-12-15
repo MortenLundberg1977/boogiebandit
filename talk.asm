@@ -60,12 +60,12 @@
 .eval tkTexts.add("A QUIET JOB: NO ALARM, NO POLICE.", "THE POLICE ARE ON THEIR WAY!")
 // reactions: 8 bad, 8 good
 .const K_BAD = 12
-.eval tkTexts.add("...WHAT? THAT MAKES NO SENSE.",
+.eval tkTexts.add("SMOOTH. LIKE SANDPAPER.",
                   "OKAY, NOW YOU'RE JUST WEIRD.",
-                  "I'M SORRY, WHAT?",
+                  "EXCUSE ME?",
                   "THE WORST LINE I'VE HEARD ALL WEEK.",
                   "MY FOOT IS VERY CLOSE TO THE BUTTON.",
-                  "DID YOUR MAMA TEACH YOU THAT ONE?",
+                  "CUTE. NOT.",
                   "YAWN.",
                   "WRONG ANSWER, MISTER.")
 .const K_GOOD = K_BAD + 8
@@ -133,7 +133,27 @@
                   "...NEXT!",
                   "I'M CALLING MY MANAGER.",
                   "WE'RE CLOSED. FOR YOU, ANYWAY.")
-.errorif tkTexts.size() != K_REPLY + 8, "the talk's text numbers are wrong: " + tkTexts.size()
+// (2.18.0) Vinnie fumbling the charm: the two wrong answers of a round, any
+// two of these (the right one is the answer to the line)
+.const K_FUMB = K_REPLY + 8
+.eval tkTexts.add("NICE WEATHER, HUH?",
+                  "JUST GIVE ME THE MONEY.",
+                  "YOU REMIND ME OF MY MAMA.",
+                  "SORRY, I WASN'T LISTENING.",
+                  "IS THAT A GOLD TOOTH?",
+                  "THE BAG? IT'S FOR GROCERIES.",
+                  "HURRY UP, I'M DOUBLE PARKED.",
+                  "I'VE MET NICER PEOPLE IN JAIL.",
+                  "HUBBA HUBBA! AWOOGA!",
+                  "WANNA SEE ME DANCE? NO? OKAY.",
+                  "I COUNTED TO TEN. HAND IT OVER.",
+                  "SURE, WHATEVER, TOOTS.",
+                  "IS THAT YOUR NOSE OR A DOORKNOB?",
+                  "ME? A ROBBER? I'M TOO PRETTY.",
+                  "YOU LOOK TIRED. ROUGH NIGHT?",
+                  "DUH.")
+.errorif (K_FUMB & 15) != 0 || K_FUMB + 16 > 128, "the fumbles: ora #K_FUMB, below 128"
+.errorif tkTexts.size() != K_FUMB + 16, "the talk's text numbers are wrong: " + tkTexts.size()
 // (labels: the visit code in the program uses them before this is imported)
 .label vK_VINNIE = K_VINNIE
 .label vK_TELLER = K_TELLER
@@ -354,7 +374,7 @@
     .var e = List()
     .if (t < tkTexts.size()) {
         .var s = tkTexts.get(t)
-        .if (t >= K_RE && t < K_LAME) .eval e = tkEnc(s, TK_W - 4 - 2, 2)
+        .if ((t >= K_RE && t < K_LAME) || t >= K_FUMB) .eval e = tkEnc(s, TK_W - 4 - 2, 2)
         else .if (t >= K_CH) .eval e = tkEnc(s, TK_W - 2 - 2, 2)
         else .eval e = tkEnc(s, TK_W - 2 - 2, 2)
     } else .eval e = opEnc(opTexts.get(t - tkTexts.size()))
@@ -833,13 +853,18 @@ ot_pick:                            // a line not heard in this talk yet
     sta ot_pos
     tax
     lda ot_ch
+    clc
+    adc ot_off
+    adc #K_RE
     sta ot_ans,x
     ldx #2
 ot_fill:
     lda ot_ans,x
     bpl ot_next
 !:  stx tk_i
-    jsr ot_r20
+    jsr rng_next                    // a fumble
+    and #15
+    ora #K_FUMB
     ldx tk_i
     cmp ot_ans
     beq !-
@@ -857,9 +882,6 @@ ot_print:
     lda tk_arow,x
     tay
     lda ot_ans,x
-    clc
-    adc ot_off
-    adc #K_RE
     ldx #TK_A
     jsr tk_say                      // (black)
     ldx tk_n
@@ -1380,7 +1402,7 @@ ov2_file_end:
 .for (var t = 0; t < opAt.size(); t++) .eval opIdx.add(<(opAt.size() * 2 + opAt.get(t)), >(opAt.size() * 2 + opAt.get(t)))
 .for (var i = 0; i < opData.size(); i++) .eval opIdx.add(opData.get(i))
 .const TXT_LEN = opIdx.size()
-.var txAll = List().addAll(opIdx).addAll(tuneB2).addAll(tuneB1)   // + the two tunes (bank 0)
+.var txAll = List().addAll(opIdx).addAll(thxAll).addAll(tuneB2).addAll(tuneB1)   // + the thoughts, the chopper, the two tunes (bank 0)
 .errorif txAll.size() > 8000, "the texts and tunes do not fit in the bitmap's place"
 .var txPacked = lzPack(txAll)
 tx_lz:      .fill txPacked.size(), txPacked.get(i)

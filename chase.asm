@@ -1425,8 +1425,9 @@ lc_rts:
 
 // ---------------------------------------------------------------- the police chopper
 // (2.17.0) A chase with three wanted stars brings a police helicopter too
-// (sprite 6, the marker's, x- and y-expanded; its two frames borrow the
-// PRESS FIRE sprites, which heli_off puts back). It flies at the player
+// (sprite 6, the marker's, x- and y-expanded; its three rotor frames borrow
+// the PRESS FIRE sprites, which heli_off puts back; the REU edition keeps
+// them in the REU, R_HELI, and needs an REU for the chopper). It flies at the player
 // HELI_SPD pixels a frame on each axis (the car does 3). While it follows
 // him (heli = 1) there is no ESCAPED!, a new paint job or a stolen car does
 // not shake the police, and an empty police slot gets a new car every 2.5
@@ -1435,15 +1436,31 @@ lc_rts:
 heli_start:
     lda heli
     bne hs_on
-    ldx #63                         // PRESS (its first 7 rows) away, the
-!:  lda SPRLO + (SP_PRESS - 32) * 64,x  // chopper in
-    cpx #21
-    bcs !+
+#if REU
+    lda REU_RUN                     // (no REU: no chopper)
+    cmp #$18
+    beq hs_rts
+    ldy #vis_hs - vis_tab + 7           // PRESS FIRE to the REU, the chopper in
+    jsr vis_dma
+    ldy #vis_hf - vis_tab + 7
+    jsr vis_dma
+#else
+    ldx #20                         // PRESS FIRE (its first 7 rows) away
+!:  lda SPRLO + (SP_PRESS - 32) * 64,x
     sta heli_save,x
+    lda SPRLO + (SP_PRESS - 31) * 64,x
+    sta heli_save + 21,x
+    lda SPRLO + (SP_PRESS - 30) * 64,x
+    sta heli_save + 42,x
+    dex
+    bpl !-
+    ldx #191                        // the chopper in
 !:  lda heli_spr,x
     sta SPRLO + (SP_PRESS - 32) * 64,x
     dex
-    bpl !--
+    cpx #$ff
+    bne !-
+#endif
     ldx #3                          // it comes from the north
 !:  lda tgt_xl,x
     sta h_pos,x
@@ -1463,6 +1480,7 @@ heli_start:
 hs_on:
     lda #1
     sta heli
+hs_rts:
     rts
 heli_leave:
     lda heli
@@ -1474,14 +1492,26 @@ heli_leave:
 heli_off:
     lda heli
     beq !++
-    ldx #63
-!:  lda #0
-    cpx #21
-    bcs !+
-    lda heli_save,x
+#if REU
+    ldy #vis_hb - vis_tab + 7
+    jsr vis_dma
+#else
+    ldx #191
+    lda #0
 !:  sta SPRLO + (SP_PRESS - 32) * 64,x
     dex
-    bpl !--
+    cpx #$ff
+    bne !-
+    ldx #20
+!:  lda heli_save,x
+    sta SPRLO + (SP_PRESS - 32) * 64,x
+    lda heli_save + 21,x
+    sta SPRLO + (SP_PRESS - 31) * 64,x
+    lda heli_save + 42,x
+    sta SPRLO + (SP_PRESS - 30) * 64,x
+    dex
+    bpl !-
+#endif
     lda #0
     sta heli
 !:  rts
@@ -1489,6 +1519,12 @@ heli_off:
 heli_frame:
     lda heli
     beq hf_rts
+    ldx heli_rot                    // the rotor turns
+    inx
+    cpx #6
+    bcc !+
+    ldx #0
+!:  stx heli_rot
     ldx #3                          // t0-t3 = player - chopper
 !:  lda tgt_xl,x
     sta t0,x
@@ -1527,7 +1563,7 @@ hf_track:
     bpl !+
     eor #$ff
 !:  cmp #2
-    bcs heli_leave
+    bcs hf_leave
     dex
     dex
     bpl !--
@@ -1548,6 +1584,8 @@ hf_track:
     bpl !-
 hf_rts:
     rts
+hf_leave:
+    jmp heli_leave
 !:  jmp cop_one
 // one axis (x = 0, 2): at most HELI_SPD pixels towards him
 heli_axis:
@@ -1588,9 +1626,12 @@ ha_sub:
 !:  rts
 heli:       .byte 0                 // 0 none, 1 after him, 2 flying off
 h_pos:      .byte 0, 0, 0, 0        // world x, y (low, high)
+heli_rot:   .byte 0                 // the rotor: 0-5 (frame = / 2)
+#if !REU
 heli_spr:   .fill heliSpr.size(), heliSpr.get(i)
-heli_save:  .fill 21, 0             // PRESS meanwhile (the rest is empty)
+heli_save:  .fill 63, 0             // PRESS FIRE meanwhile (the rest is empty)
 .errorif pressRows != 7, "heli_save keeps 7 rows of PRESS FIRE"
+#endif
 
 // ---------------------------------------------------------------- the disco
 // (2.17.0) Vinnie walks into a disco (x = its door): DISCO! (the game
