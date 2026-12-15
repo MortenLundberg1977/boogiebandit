@@ -94,7 +94,11 @@ The logo on the title picture shines (2.16.0).
 - Three discos in town (DISCO sign, a glitter ball on the black roof). Walk
   in on foot: DISCO! Vinnie dances, the police lose his trail (ESCAPED!,
   $500), the chopper flies off and one wanted star goes.
-- The police chopper: a chase with three wanted stars brings a helicopter
+- The police get tougher the more often you escape them in a game: slow at
+  first and quick to give up, from about 20 escapes nearly as fast as your
+  car and harder to shake off.
+- The police chopper: from your fifth escape, a chase with three wanted
+  stars brings a helicopter
   (a gunship seen from above, its rotor spinning; the REU edition needs the
   REU for it).
   While it follows you there is no escape: police cars keep coming, and a

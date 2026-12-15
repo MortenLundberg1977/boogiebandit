@@ -26,6 +26,15 @@ to the car gets back in. Lose every police car (they give up 2-3 screens
 away): ESCAPED!, $500. Touched by one (car to car, or within 32 pixels on
 foot): BUSTED!, a life gone, the stars reset.
 
+The difficulty curve (2.19.0, `spawn_cops`): `escapes` (zero page, per
+game; a continued game starts at 2 x level, it is not saved) counts every
+ESCAPED!. The police top speed is COP_SPEED + 12 x `jobs` as before, but
+capped at COP_CAP0 + 3 x escapes (2.0 at first, COP_MAX 2.9 from 18
+escapes); they give up (`no_cop`: `gu_x`/`gu_y`, patched immediates, in
+256 pixels) at 2/2 for the first 5 escapes, then 3/2, from 20 4/2, from 30
+4/3; the chopper comes only from HELI_ESC (5) escapes. So about 20 escapes
+are doable, after that it gets hard. Test: `escapes` is $d6.
+
 The loot is only carried (`carry_l`/`carry_h`, BCD hundreds / ten thousands)
 until it reaches the friend's house; BUSTED! loses all of it. The car outside
 a robbery becomes the getaway car (`hot` = 1); a stolen car is clean (`hot` =

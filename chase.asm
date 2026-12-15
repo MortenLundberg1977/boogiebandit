@@ -114,6 +114,7 @@ nf_next:
     dex
     bpl !-
     // every police car lost: escaped! $500 bonus
+    inc escapes
     jsr chase_over
     sed
     clc
@@ -223,10 +224,12 @@ no_respawn:
     rts
 !:  jmp spawn_cab
 no_cop:
-    lda nax_h
-    cmp #3
+    lda nax_h                       // given up this far away (spawn_cops
+gu_x:
+    cmp #3                          // sets both from escapes)
     bcs no_gone
     lda nay_h
+gu_y:
     cmp #2
     bcs no_gone
     lda reach                       // arrested: car to car, or on foot nearby
@@ -1795,6 +1798,34 @@ spawn_cops:
     jsr set_target
     lda #1
     sta chase
+    // (2.19.0) how tough: easy at first, harder with every escape this game
+    // (escapes): the top speed COP_CAP0 + 3 x escapes (at most COP_MAX,
+    // from 18 escapes), how far away they give up (gu_x/gu_y, in 256
+    // pixels: 2/2, from 5 escapes 3/2, from 20 4/2, from 30 4/3), the
+    // chopper from HELI_ESC escapes
+    lda escapes
+    cmp #(COP_MAX - COP_CAP0) / 3
+    bcc !+
+    lda #(COP_MAX - COP_CAP0) / 3
+!:  sta t3
+    asl
+    adc t3
+    adc #COP_CAP0
+    sta t3
+    ldx #2
+    ldy #2
+    lda escapes
+    cmp #5
+    bcc !+
+    inx
+    cmp #20
+    bcc !+
+    inx
+    cmp #30
+    bcc !+
+    iny
+!:  stx gu_x + 1
+    sty gu_y + 1
     lda jobs                        // speed = COP_SPEED + 12 x jobs
     asl
     asl
@@ -1803,9 +1834,9 @@ spawn_cops:
     clc
     adc t2
     adc #COP_SPEED
-    cmp #COP_MAX
+    cmp t3
     bcc !+
-    lda #COP_MAX
+    lda t3
 !:  sta nspd
     lda wanted
     ldx jobs
@@ -1817,6 +1848,9 @@ spawn_cops:
 !:  sta ncops
     lda wanted                      // three stars: the chopper comes too
     cmp #3
+    bcc !+
+    lda escapes                     // (not in the first escapes)
+    cmp #HELI_ESC
     bcc !+
     jsr heli_start
 !:  ldx #0

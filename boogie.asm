@@ -65,7 +65,7 @@
 .const REVT = $fe00               // pixel reversing table for those (mir_init)
 .const MIR_LATE = 156 - 48          // turn one around only if the frame took less (perf, 2 lines; it takes up to 35)
 .const MUSSTORE = $0700          // the chase tune (music.asm), 256 bytes
-.const TAIL_SIZE = 2034           // the tables moved out of the program (see tail_src), exactly
+.const TAIL_SIZE = 2039           // the tables moved out of the program (see tail_src), exactly
 .const TAIL_PAGES = ceil(TAIL_SIZE / 256)
 .const TEMP = $e000               // where they wait during start-up
 .const BLOCKS = $8000            // the city block designs (512 bytes each), then
@@ -139,8 +139,10 @@
 .const BUS_MAX = $0200           // hijacked, it does 2 pixels a frame (the car 3)
 .const BUS_COL = 6               // its stripes: blue
 .const BUS_Y = mod((BLK_Y0 + BUS_ROW) * 8 + 4 + 1024, 128)   // its stops: y mod 128 (gfx_city.asm)
-.const COP_SPEED = 100           // 1.6, + 12 for each bank robbed (at most COP_MAX)
-.const COP_MAX = 172             // 2.7 (the car does 3)
+.const COP_SPEED = 100           // 1.6, + 12 for each bank robbed, at most
+.const COP_CAP0 = 130            // 2.0 + 3 for each escape this game, at most
+.const COP_MAX = 184             // 2.9 (the car does 3)
+.const HELI_ESC = 5              // the chopper comes from this many escapes on
 .const COP_ACCEL = 3             // police and cabs speed up by this a frame
 .const SHOOT_JOBS = 2            // the police shoot from the second robbery on
 .const BLOCK_JOBS = 3            // ... and set up roadblocks from the third
@@ -370,6 +372,7 @@
 .label mb_w = zalloc(1)
 .label mb_h = zalloc(1)
 .label jobs = zalloc(1)          // banks robbed this game (at most 9): how tough the police are
+.label escapes = zalloc(1)       // escapes this game (2.19.0): how tough the police are
 .label ncops = zalloc(1)
 .label odir = zalloc(1)
 .label officer = zalloc(1)       // the police car whose officer is out ($ff: none)
@@ -1422,6 +1425,7 @@ game_start:
     sta v1_own
     sta v2_own
     sta jobs
+    sta escapes
     sta bul_t
     sta shoot_cd
     sta block_cd
@@ -5212,6 +5216,9 @@ cont_apply:
     bpl !-
     inx
     stx sv_go
+    lda level                       // (escapes are not saved: 2 a level)
+    asl
+    sta escapes
 !:  rts
 // the city map, opened with F1: save, and say so
 map_save:
